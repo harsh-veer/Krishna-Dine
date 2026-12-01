@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { FileDown, IndianRupee, Percent, ReceiptText, Wallet } from 'lucide-react';
+import { FileDown, FileText, IndianRupee, Percent, ReceiptText, Wallet } from 'lucide-react';
 import { PageHeader } from '../../layouts/AdminLayout';
 import StatCard from '../../components/StatCard';
 import { RevenueBarChart } from '../../components/charts/Charts';
 import { Button, Input, Spinner, Tabs, EmptyState } from '../../components/ui';
-import { reportApi } from '../../services/endpoints';
+import { reportApi, settingsApi } from '../../services/endpoints';
+import { downloadReportPdf } from '../../utils/reportPdf';
 import { downloadFile, errorMessage } from '../../services/api';
 import { formatINR, todayKey, PAYMENT_LABEL } from '../../utils/format';
 
@@ -17,6 +18,12 @@ export default function ReportsPage() {
   const [month, setMonth] = useState(todayKey().slice(0, 7));
   const [report, setReport] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [restaurant, setRestaurant] = useState(null);
+
+  useEffect(() => {
+    settingsApi.get().then(setRestaurant).catch(() => {});
+  }, []);
 
   useEffect(() => {
     let stale = false;
@@ -38,6 +45,18 @@ export default function ReportsPage() {
     }
   };
 
+  const exportPdf = async () => {
+    if (!current) return;
+    setPdfBusy(true);
+    try {
+      await downloadReportPdf(current, restaurant || {});
+    } catch (e) {
+      toast.error(errorMessage(e) || 'Could not create the PDF');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   // Only show a report that belongs to the selected tab (the previous tab's data must never be drawn with the new layout).
   const current = report && report.type === type ? report : null;
   const s = current?.summary;
@@ -45,7 +64,13 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Reports" description="Sales, orders and popular dishes. No GST is charged; cancelled orders are excluded from sales." actions={<Button icon={FileDown} onClick={exportCsv} loading={exporting} disabled={!current} data-testid="export-csv">Export CSV</Button>} />
+      <PageHeader title="Reports" description="Sales, orders and popular dishes. No GST is charged; cancelled orders are excluded from sales." actions={(
+          <div className="flex flex-wrap gap-2">
+            <Button icon={FileText} onClick={exportPdf} loading={pdfBusy} disabled={!current} data-testid="export-pdf">Download PDF</Button>
+            <Button variant="secondary" icon={FileDown} onClick={exportCsv} loading={exporting} disabled={!current} data-testid="export-csv">Export CSV</Button>
+          </div>
+        )}
+      />
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <Tabs value={type} onChange={setType} tabs={[{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }]} />
         {type === 'monthly' ? (
