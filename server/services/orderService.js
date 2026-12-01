@@ -1,6 +1,6 @@
 'use strict';
 const mongoose = require('mongoose');
-const { Order, Table, MenuItem, Category, Settings, Counter, Payment } = require('../models');
+const { Order, Table, MenuItem, Category, Settings, Counter, Payment, GameSession } = require('../models');
 const { STATUS_FLOW, CANCELLABLE, STATUS_EVENT, ORDER_STATUS } = require('../config/constants');
 const ApiError = require('../utils/ApiError');
 const { localDateKey } = require('../utils/dates');
@@ -262,7 +262,7 @@ async function editOrder(orderId, input, user) {
     const lines = [...kept, ...added];
     if (!lines.length) throw ApiError.badRequest('An order needs at least one item. Cancel the order instead.');
     const settings = await Settings.get();
-    const totals = computeTotals(lines, { serviceChargeRate: order.serviceChargeRate, roundTotal: settings.roundTotal });
+    const totals = computeTotals(lines, { serviceChargeRate: order.serviceChargeRate, roundTotal: settings.roundTotal, discountRate: order.discountRate || 0 });
     Object.assign(order, totals);
     if (order.invoiceNumber) order.billGeneratedAt = new Date();
   }
@@ -290,6 +290,7 @@ async function deleteOrders(ids) {
   if (deletable.length) {
     const delIds = deletable.map((o) => o._id);
     await Payment.deleteMany({ order: { $in: delIds } });
+    await GameSession.deleteMany({ order: { $in: delIds } });
     await Order.deleteMany({ _id: { $in: delIds }, $or: [{ isClosed: true }, { orderStatus: ORDER_STATUS.CANCELLED }] });
     deletable.forEach((o) => emitOrderDeleted(o._id.toString()));
     const tables = [...new Set(deletable.map((o) => String(o.table)))];

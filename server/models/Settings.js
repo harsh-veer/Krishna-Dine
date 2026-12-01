@@ -16,6 +16,9 @@ const settingsSchema = new mongoose.Schema(
     roundTotal: { type: Boolean, default: true },
     invoiceFooter: { type: String, default: 'Thank you for dining with us!' },
     upiId: { type: String, default: '' },
+    // Customer game after ordering: win up to gameMaxDiscount percent off the bill (hard cap 5).
+    gameEnabled: { type: Boolean, default: true },
+    gameMaxDiscount: { type: Number, min: 1, max: 5, default: 5 },
     vapidPublicKey: { type: String, default: '' },
     vapidPrivateKey: { type: String, default: '', select: false },
   },

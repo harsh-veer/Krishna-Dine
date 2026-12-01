@@ -65,6 +65,7 @@ function buildBillMessage({ restaurant, order }, link) {
   for (const i of order.items) lines.push(`${i.quantity} x ${i.name} = ${money(i.lineTotal)}`);
   lines.push('');
   lines.push(`Subtotal: ${money(order.subtotal)}`);
+  if (order.discount > 0) lines.push(`Game discount (${order.discountRate}%): -${money(order.discount)}`);
   if (order.serviceCharge > 0) lines.push(`Service charge (${order.serviceChargeRate}%): ${money(order.serviceCharge)}`);
   if (order.tax > 0) lines.push(`GST (${order.gstRate}%): ${money(order.tax)}`);
   if (order.roundOff) lines.push(`Round off: ${money(order.roundOff)}`);

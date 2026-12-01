@@ -11,13 +11,15 @@ const pick = (s) => ({
   roundTotal: s.roundTotal,
   invoiceFooter: s.invoiceFooter,
   upiId: s.upiId,
+  gameEnabled: s.gameEnabled !== false,
+  gameMaxDiscount: s.gameMaxDiscount || 5,
 });
 
 exports.publicSettings = async (_req, res) => {
   const s = await Settings.get();
   res.json({
     success: true,
-    data: { restaurantName: s.restaurantName, brandName: s.brandName, address: s.address, phone: s.phone, serviceChargeRate: s.serviceChargeEnabled ? s.serviceChargeRate : 0 },
+    data: { restaurantName: s.restaurantName, brandName: s.brandName, address: s.address, phone: s.phone, serviceChargeRate: s.serviceChargeEnabled ? s.serviceChargeRate : 0, gameEnabled: s.gameEnabled !== false, gameMaxDiscount: s.gameMaxDiscount || 5 },
   });
 };
 

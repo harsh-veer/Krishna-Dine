@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Ban, Banknote, CheckCircle2, ChefHat, ConciergeBell, HandPlatter, Lock, MessageCircle, MessageSquareText, Pencil, Printer, ReceiptText, RefreshCw, Send, Smartphone, ThumbsUp, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Ban, Banknote, Gamepad2, CheckCircle2, ChefHat, ConciergeBell, HandPlatter, Lock, MessageCircle, MessageSquareText, Pencil, Printer, ReceiptText, RefreshCw, Send, Smartphone, ThumbsUp, Trash2, TriangleAlert } from 'lucide-react';
 import { orderApi, paymentApi } from '../../services/endpoints';
 import { errorMessage, tokenStore } from '../../services/api';
 import { createSocket, ORDER_EVENTS } from '../../services/socket';
@@ -93,6 +93,7 @@ export default function OrderDetailPage() {
             <StatusBadge status={o.orderStatus} />
             <PaymentBadge status={o.paymentStatus} />
             {o.isClosed && <Badge tone="dark" icon={Lock}>Closed</Badge>}
+            {o.discount > 0 && <Badge tone="gold" icon={Gamepad2} data-testid="game-discount-badge">Won {o.discountRate}% off in game</Badge>}
           </div>
           <p className="mt-1 text-sm text-brand-900/60">
             Table <strong>{o.tableNumber}</strong> · {o.customerName}{o.customerPhone ? ` · ${o.customerPhone}` : ''} · {formatDateTime(o.createdAt)}
@@ -174,6 +175,7 @@ export default function OrderDetailPage() {
             </div>
             <dl className="space-y-1.5 text-sm">
               <Row label="Subtotal" value={formatINR2(o.subtotal)} />
+              {o.discount > 0 && <Row label={`Game discount (${o.discountRate}%)`} value={`- ${formatINR2(o.discount)}`} />}
               {o.serviceCharge > 0 && <Row label={`Service charge (${o.serviceChargeRate}%)`} value={formatINR2(o.serviceCharge)} />}
               {o.tax > 0 && <Row label={`GST (${o.gstRate}%)`} value={formatINR2(o.tax)} />}
               {o.roundOff !== 0 && <Row label="Round off" value={formatINR2(o.roundOff)} />}

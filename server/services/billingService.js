@@ -74,6 +74,7 @@ async function generateBill(orderId, { applyServiceCharge } = {}) {
       {
         serviceChargeRate: useService ? settings.serviceChargeRate : 0,
         roundTotal: settings.roundTotal,
+        discountRate: order.discountRate || 0,
       }
     );
     Object.assign(order, totals);

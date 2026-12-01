@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { FileDown, FileText, IndianRupee, Percent, ReceiptText, Wallet } from 'lucide-react';
+import { FileDown, FileText, Gamepad2, IndianRupee, Percent, ReceiptText, Wallet } from 'lucide-react';
 import { PageHeader } from '../../layouts/AdminLayout';
 import StatCard from '../../components/StatCard';
 import { RevenueBarChart } from '../../components/charts/Charts';
@@ -91,7 +91,11 @@ export default function ReportsPage() {
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <StatCard label="Total orders" value={s.totalOrders} icon={ReceiptText} hint={`${s.completedOrders} served · ${s.cancelledOrders} cancelled`} />
             <StatCard label="Gross sales" value={formatINR(s.revenue)} icon={IndianRupee} tone="gold" hint={`Avg. ${formatINR(s.averageOrderValue)} per order`} />
-            <StatCard label="Service charge" value={formatINR(s.serviceCharge)} icon={Percent} tone="blue" hint="Collected on bills" />
+            {s.discount > 0 ? (
+              <StatCard label="Game discounts" value={formatINR(s.discount)} icon={Gamepad2} tone="blue" hint={`${s.discountedOrders} order${s.discountedOrders === 1 ? '' : 's'} won a discount${s.serviceCharge > 0 ? ` · service charge ${formatINR(s.serviceCharge)}` : ''}`} />
+            ) : (
+              <StatCard label="Service charge" value={formatINR(s.serviceCharge)} icon={Percent} tone="blue" hint="Collected on bills" />
+            )}
             <StatCard label="Collected" value={formatINR(s.collected)} icon={Wallet} tone="green" hint={`${formatINR(s.outstanding)} outstanding`} />
           </div>
           <div className="mt-6 grid gap-6 xl:grid-cols-3">

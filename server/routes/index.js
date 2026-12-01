@@ -3,7 +3,7 @@ const express = require('express');
 const a = require('../utils/asyncHandler');
 const validate = require('../middleware/validate');
 const { authenticate, optionalAuth, authorize, ownerOnly } = require('../middleware/auth');
-const { loginLimiter, orderLimiter, publicLimiter } = require('../middleware/rateLimiters');
+const { loginLimiter, orderLimiter, publicLimiter, gameLimiter } = require('../middleware/rateLimiters');
 const { imageUpload } = require('../middleware/upload');
 const v = require('../validators');
 
@@ -82,6 +82,9 @@ router.post('/orders/bulk-delete', authenticate, ADMIN, validate({ body: v.order
 router.post('/orders/purge-old', authenticate, ADMIN, validate({ body: v.orders.purge }), a(orders.purgeOld));
 router.get('/orders/table/:tableId', authenticate, ALL_STAFF, validate({ params: v.orders.tableParams, query: v.orders.tableQuery }), a(orders.byTable));
 router.get('/orders/:id', publicLimiter, optionalAuth, validate({ params: v.idParams, query: v.orders.trackQuery }), a(orders.get));
+router.get('/orders/:id/game', gameLimiter, validate({ params: v.idParams }), a(orders.gameInfo));
+router.post('/orders/:id/game/start', gameLimiter, validate({ params: v.idParams }), a(orders.gameStart));
+router.post('/orders/:id/game/flip', gameLimiter, validate({ params: v.idParams, body: v.orders.gameFlip }), a(orders.gameFlip));
 router.post('/orders/:id/feedback', publicLimiter, validate({ params: v.idParams, body: v.orders.feedback }), a(orders.feedback));
 router.patch('/orders/:id', authenticate, ORDER_STAFF, validate({ params: v.idParams, body: v.orders.edit }), a(orders.edit));
 router.patch('/orders/:id/status', authenticate, ALL_STAFF, validate({ params: v.idParams, body: v.orders.status }), a(orders.updateStatus));

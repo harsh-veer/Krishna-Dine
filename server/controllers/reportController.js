@@ -16,6 +16,8 @@ function sendReport(res, report, format) {
         { metric: 'Gross sales (INR)', value: s.revenue },
         { metric: 'Subtotal (INR)', value: s.subtotal },
         { metric: 'Service charge (INR)', value: s.serviceCharge },
+        { metric: 'Game discounts given (INR)', value: s.discount || 0 },
+        { metric: 'Orders with a game discount', value: s.discountedOrders || 0 },
         { metric: 'Collected (INR)', value: s.collected },
         { metric: 'Outstanding (INR)', value: s.outstanding },
         { metric: 'Average order value (INR)', value: s.averageOrderValue },

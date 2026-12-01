@@ -145,6 +145,7 @@ const orders = {
   tableParams: z.object({ tableId: objectId }),
   tableQuery: z.object({ includeClosed: boolish.optional() }),
   whatsappBill: z.object({ phone: z.string().trim().max(20).optional() }),
+  gameFlip: z.object({ index: z.number().int().min(0).max(11) }),
   feedback: z.object({ rating: z.number().int().min(1).max(5), comment: trimmed(500).optional().default('') }),
   adminCreate: z.object({
     tableId: objectId,
@@ -206,6 +207,8 @@ const settings = {
     address: trimmed(250).optional(),
     phone: trimmed(30).optional(),
     serviceChargeEnabled: z.boolean().optional(),
+    gameEnabled: z.boolean().optional(),
+    gameMaxDiscount: z.coerce.number().int().min(1).max(5).optional(),
     serviceChargeRate: z.coerce.number().min(0).max(20).optional(),
     roundTotal: z.boolean().optional(),
     invoiceFooter: trimmed(200).optional(),

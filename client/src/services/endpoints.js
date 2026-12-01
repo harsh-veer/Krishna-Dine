@@ -17,6 +17,9 @@ export const publicApi = {
   placeOrder: (body) => unwrap(api.post('/orders', body, { skipAuth: true })),
   feedback: (id, token, body) => unwrap(api.post(`/orders/${id}/feedback`, body, { headers: { 'X-Order-Token': token }, skipAuth: true })),
   order: (id, token) => unwrap(api.get(`/orders/${id}`, { headers: { 'X-Order-Token': token }, skipAuth: true })),
+  game: (id, token) => unwrap(api.get(`/orders/${id}/game`, { headers: { 'X-Order-Token': token }, skipAuth: true })),
+  gameStart: (id, token) => unwrap(api.post(`/orders/${id}/game/start`, {}, { headers: { 'X-Order-Token': token }, skipAuth: true })),
+  gameFlip: (id, token, index) => unwrap(api.post(`/orders/${id}/game/flip`, { index }, { headers: { 'X-Order-Token': token }, skipAuth: true })),
 };
 
 export const menuApi = {

@@ -548,3 +548,73 @@ test('whatsapp bill: admin only, needs a bill and a valid number, private ungues
   assert.equal((await api('GET', '/public/bills/abc')).status, 404);
   assert.equal(JSON.stringify((await api('GET', `/orders/${id}`, { token: adminToken })).data).includes(token), false, 'token not leaked in staff payloads');
 });
+
+test('customer game: token needed, server keeps the cards, one play, discount lands on the bill', async () => {
+  const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.isActive);
+  const menu = (await api('GET', '/menu')).data.data.items;
+  const item = menu.find((i) => !(i.sizes && i.sizes.length) && i.isAvailable) || menu[0];
+  const placed = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Gamer', items: [{ menuItemId: item.id, quantity: 4 }] } })).data.data;
+  const id = placed.order.id;
+  const H = { 'X-Order-Token': placed.trackingToken };
+  const before = placed.order.totalAmount;
+
+  assert.equal((await api('GET', `/orders/${id}/game`)).status, 401, 'tracking token required');
+  assert.equal((await api('POST', `/orders/${id}/game/start`, { headers: { 'X-Order-Token': 'x.y' } })).status, 401);
+  const info = await api('GET', `/orders/${id}/game`, { headers: H });
+  assert.equal(info.status, 200, JSON.stringify(info.data));
+  assert.equal(info.data.data.eligible, true);
+  assert.equal(info.data.data.maxDiscount, 5);
+
+  const start = await api('POST', `/orders/${id}/game/start`, { headers: H });
+  assert.equal(start.status, 200);
+  assert.equal(start.data.data.state.cards.filter(Boolean).length, 0, 'layout is never sent up front');
+  assert.equal((await api('POST', `/orders/${id}/game/flip`, { headers: H, body: { index: 12 } })).status, 400);
+
+  // Learn the cards two at a time, then match what we know.
+  const known = new Map();
+  let last;
+  const flip = async (index) => {
+    const r = await api('POST', `/orders/${id}/game/flip`, { headers: H, body: { index } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    last = r.data.data;
+    last.reveal.forEach((c) => known.set(c.index, c.key));
+    return last;
+  };
+  for (let i = 0; i < 12; i += 2) await flip(i).then(() => flip(i + 1));
+  const done = new Set();
+  last.state.cards.forEach((k, i) => k && done.add(i));
+  for (let i = 0; i < 12 && last.state.status === 'playing'; i += 1) {
+    if (done.has(i)) continue;
+    const j = [...known].find(([x, k]) => x !== i && k === known.get(i) && !done.has(x))[0];
+    await flip(i);
+    await flip(j);
+    done.add(i).add(j);
+  }
+  assert.equal(last.state.status, 'won');
+  const rate = last.state.discountRate;
+  assert.ok(rate >= 1 && rate <= 5);
+  assert.equal(last.state.applied, true);
+
+  const staff = (await api('GET', `/orders/${id}`, { token: adminToken })).data.data;
+  assert.equal(staff.discountRate, rate);
+  assert.equal(staff.discountSource, 'game');
+  assert.ok(staff.totalAmount < before);
+
+  // One play only, and the discount survives bill generation and edits.
+  assert.equal((await api('GET', `/orders/${id}/game`, { headers: H })).data.data.eligible, false);
+  const bill = (await api('POST', `/orders/${id}/bill`, { token: adminToken, body: {} })).data.data;
+  assert.equal(bill.order.discountRate, rate);
+  assert.equal(bill.order.totalAmount, staff.totalAmount);
+
+  // A second order that is billed before playing cannot start a game.
+  const p2 = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Late', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data;
+  await api('POST', `/orders/${p2.order.id}/bill`, { token: adminToken, body: {} });
+  assert.equal((await api('POST', `/orders/${p2.order.id}/game/start`, { headers: { 'X-Order-Token': p2.trackingToken } })).status, 409);
+
+  // Owner switch: off hides the game; max discount is capped at 5.
+  assert.equal((await api('PUT', '/settings', { token: adminToken, body: { gameMaxDiscount: 9 } })).status, 400);
+  const off = await api('PUT', '/settings', { token: adminToken, body: { gameEnabled: false, gameMaxDiscount: 3 } });
+  assert.equal(off.data.data.gameEnabled, false);
+  assert.equal((await api('GET', '/public/settings')).data.data.gameEnabled, false);
+  await api('PUT', '/settings', { token: adminToken, body: { gameEnabled: true, gameMaxDiscount: 5 } });
+});

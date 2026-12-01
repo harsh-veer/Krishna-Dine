@@ -209,7 +209,7 @@ export default function OrdersPage() {
                     <td className="px-3 py-3 text-brand-900/70">{formatDateTime(o.createdAt)}</td>
                     <td className="px-3 py-3"><StatusBadge status={o.orderStatus} /></td>
                     <td className="px-3 py-3"><PaymentBadge status={o.paymentStatus} />{o.paymentMethod && <span className="ml-1 text-xs text-brand-900/50">{PAYMENT_LABEL[o.paymentMethod]}</span>}</td>
-                    <td className="px-5 py-3 text-right font-bold tabular-nums">{formatINR(o.totalAmount)}</td>
+                    <td className="px-5 py-3 text-right font-bold tabular-nums">{formatINR(o.totalAmount)}{o.discount > 0 && <div className="text-xs font-semibold text-gold-600" title="Customer won this discount in the game">−{o.discountRate}% game</div>}</td>
                     <td className="py-3 pr-5 text-right">
                       <button
                         type="button"

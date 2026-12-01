@@ -78,3 +78,13 @@
 .reveal-in { opacity: 1; transform: none; }
 .poster-card { background: #FFFBF7; border: 1px solid #EBD5C3; border-radius: 1.25rem; box-shadow: 0 1px 2px rgba(90, 94, 58, 0.06), 0 6px 18px -10px rgba(90, 94, 58, 0.25); }
 @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } }
+
+/* Customer game: 3D card flip. */
+.game-card { display: block; perspective: 600px; }
+.game-card-inner { display: block; position: relative; width: 100%; height: 100%; transition: transform 0.32s ease; transform-style: preserve-3d; }
+.game-card-inner.is-up { transform: rotateY(180deg); }
+.game-card-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 0.9rem; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.game-card-front { transform: rotateY(180deg); }
+@keyframes game-match { 0% { transform: rotateY(180deg) scale(1); } 50% { transform: rotateY(180deg) scale(1.08); } 100% { transform: rotateY(180deg) scale(1); } }
+.game-card-inner.is-matched { animation: game-match 0.35s ease-out; }
+@media (prefers-reduced-motion: reduce) { .game-card-inner { transition: none; } .game-card-inner.is-matched { animation: none; } }

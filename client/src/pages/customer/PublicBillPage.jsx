@@ -78,6 +78,7 @@ export default function PublicBillPage() {
 
             <dl className="mt-3 space-y-1 border-t border-dashed border-cream-300 pt-3 text-brand-900/75">
               <Line label="Subtotal" value={b.subtotal} />
+              {b.discount > 0 && <Line label={`Game discount (${b.discountRate}%)`} value={-b.discount} />}
               {b.serviceCharge > 0 && <Line label={`Service charge (${b.serviceChargeRate}%)`} value={b.serviceCharge} />}
               {b.tax > 0 && <Line label={`GST (${b.gstRate}%)`} value={b.tax} />}
               {b.roundOff !== 0 && <Line label="Round off" value={b.roundOff} />}

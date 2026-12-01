@@ -19,6 +19,8 @@ module.exports = {
   loginLimiter: make({ windowMs: 15 * 60 * 1000, limit: 10, message: 'Too many login attempts. Try again in 15 minutes.', skipSuccessfulRequests: true }),
   // Customers placing orders (shared restaurant Wi-Fi means one IP may serve many tables).
   orderLimiter: make({ windowMs: 5 * 60 * 1000, limit: 30, message: 'Too many orders from this network. Please ask the staff for help.' }),
+  // Customer game moves (about 25 taps a game; many tables may share one Wi-Fi IP).
+  gameLimiter: make({ windowMs: 60 * 1000, limit: 600 }),
   // Public QR token lookups.
   publicLimiter: make({ windowMs: 60 * 1000, limit: 120 }),
 };

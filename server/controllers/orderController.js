@@ -153,3 +153,29 @@ exports.purgeOld = async (req, res) => {
   const result = ids.length ? await orderService.deleteOrders(ids) : { deleted: [], skipped: [] };
   return res.json({ success: true, data: { ...result, cutoff } });
 };
+
+// ---- Customer game ("Match the dishes"): needs the tracking token from checkout, like order tracking.
+const game = require('../services/gameService');
+
+function requireTracking(req) {
+  const token = req.get('x-order-token') || req.query.token;
+  if (!token || !verifyTrackingToken(req.params.id, token)) throw ApiError.unauthorized('You can only play for your own order');
+}
+
+exports.gameInfo = async (req, res) => {
+  requireTracking(req);
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: await game.getGame(req.params.id) });
+};
+
+exports.gameStart = async (req, res) => {
+  requireTracking(req);
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: { state: await game.startGame(req.params.id) } });
+};
+
+exports.gameFlip = async (req, res) => {
+  requireTracking(req);
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: await game.flipCard(req.params.id, req.body.index) });
+};

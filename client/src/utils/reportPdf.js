@@ -94,7 +94,9 @@ export async function buildReportPdf(report, restaurant = {}) {
   const tiles = [
     ['Total orders', String(s.totalOrders), `${s.completedOrders} served, ${s.cancelledOrders} cancelled`],
     ['Gross sales', rs(s.revenue), `Avg. ${rs(s.averageOrderValue)} per order`],
-    ['Service charge', rs(s.serviceCharge), 'Collected on bills'],
+    s.discount > 0
+      ? ['Game discounts', rs(s.discount), `${s.discountedOrders} order${s.discountedOrders === 1 ? '' : 's'} won a discount`]
+      : ['Service charge', rs(s.serviceCharge), 'Collected on bills'],
     ['Collected', rs(s.collected), `${rs(s.outstanding)} outstanding`],
   ];
   const gap = 4;

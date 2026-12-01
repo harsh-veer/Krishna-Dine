@@ -333,3 +333,13 @@ Only the account whose email matches `OWNER_EMAIL` (default `veerharsh919@gmail.
 ## Waiter role
 
 Create a staff account with the **Waiter** role (owner only, on the Staff page). Waiters sign in to `/waiter`: they can create orders for a table, edit open orders, accept/advance/cancel orders and see the live order list. They cannot see bills, payments, reports, the dashboard, settings or staff, and the API refuses those routes with 403. The order list and order screens show items and status only, no prices or totals.
+
+## Customer game ("Match the dishes")
+
+After ordering, the customer's order page offers one quick memory game per order: match 6 pairs of dishes within 75 seconds. Finishing wins a discount on that order's bill (8 turns or fewer: 5%, up to 10: 4%, up to 12: 3%, up to 15: 2%, otherwise 1%), never more than the owner's maximum and never more than 5%.
+
+- Owner settings (Settings > Customer game): switch it on or off, and set the maximum discount (1 to 5%). On by default, max 5%.
+- Cheat-proof by design: the shuffled cards stay on the server; the phone only sends "flip card N" and gets that card back. The server counts turns and time and writes the discount itself (`server/services/gameService.js`).
+- A game can only start before the bill is made and while the order is unpaid. A win is applied only while the order is still unpaid and open, once per order. If the bill was already made during play, it is recalculated (like an order edit).
+- The discount comes off the food subtotal (before any service charge) and shows on the customer's order page, the admin order page (gold "Won X% off in game" badge), the invoice, the WhatsApp bill and the reports ("Game discounts").
+- Tests: `node --test server/tests/game.test.js` (no database) and `node e2e/discount-game.cjs` (mocked API, needs Vite on :5173).

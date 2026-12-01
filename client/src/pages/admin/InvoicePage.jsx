@@ -53,6 +53,7 @@ export default function InvoicePage() {
         </table>
         <div className="mt-2 space-y-0.5 border-t border-dashed border-black pt-2 text-xs">
           <Line label="Subtotal" value={o.subtotal} />
+          {o.discount > 0 && <Line label={`Game discount @${o.discountRate}%`} value={-o.discount} />}
           {o.serviceCharge > 0 && <Line label={`Service charge @${o.serviceChargeRate}%`} value={o.serviceCharge} />}
           {o.tax > 0 && <Line label={`GST @${o.gstRate}%`} value={o.tax} />}
           {o.roundOff !== 0 && <Line label="Round off" value={o.roundOff} />}
