@@ -7,6 +7,7 @@ process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = process.env.MONGODB_URI_TEST || 'mongodb://127.0.0.1:27017/krishna_dine_test';
 process.env.FORCE_PASSWORD_CHANGE = 'true';
 process.env.RATE_LIMIT_DISABLED = 'true';
+process.env.OWNER_EMAIL = 'admin@krishnadine.local';
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -194,27 +195,24 @@ test('full acceptance workflow over HTTP + Socket.IO', async () => {
   const served = await api('PATCH', `/orders/${order.id}/status`, { token: kitchenToken, body: { status: 'served' } });
   assert.equal(served.data.data.orderStatus, 'served');
 
-  // Billing: kitchen cannot bill; admin generates bill with GST.
+  // Billing: kitchen cannot bill; admin generates the bill (no GST).
   assert.equal((await api('POST', `/orders/${order.id}/bill`, { token: kitchenToken, body: {} })).status, 403);
   const bill = await api('POST', `/orders/${order.id}/bill`, { token: adminToken, body: {} });
   assert.equal(bill.status, 200, JSON.stringify(bill.data));
   const bo = bill.data.data.order;
   assert.match(bo.invoiceNumber, /^INV\/\d{4}-\d{2}\/\d{5}$/);
-  assert.equal(bo.gstRate, 5);
-  const half = Math.round(bo.subtotal * 2.5) / 100; // CGST and SGST are each rounded to paise
-  assert.equal(bo.cgst, half);
-  assert.equal(bo.tax, Math.round((half * 2) * 100) / 100);
-  assert.equal(bo.totalAmount, Math.round(bo.subtotal + bo.tax));
+  assert.equal(bo.tax, 0);
+  assert.equal(bo.cgst, 0);
+  assert.equal(bo.totalAmount, Math.round(bo.subtotal));
 
-  // UPI never auto-succeeds without a gateway.
+  // Card is not accepted.
+  assert.equal((await api('POST', `/orders/${order.id}/payments`, { token: adminToken, body: { paymentMethod: 'card' } })).status, 400);
+  // UPI is recorded by staff like cash: paid immediately, no UTR needed.
   const upi = await api('POST', `/orders/${order.id}/payments`, { token: adminToken, body: { paymentMethod: 'upi' } });
-  assert.equal(upi.status, 201);
-  assert.equal(upi.data.data.payment.paymentStatus, 'pending');
-  assert.equal(upi.data.data.bill.order.paymentStatus, 'pending');
-  const confirm = await api('PATCH', `/payments/${upi.data.data.payment.id}/confirm`, { token: adminToken, body: { transactionReference: 'UTR123456789' } });
-  assert.equal(confirm.status, 200, JSON.stringify(confirm.data));
-  assert.equal(confirm.data.data.payment.verification, 'staff');
-  assert.equal(confirm.data.data.bill.order.paymentStatus, 'paid');
+  assert.equal(upi.status, 201, JSON.stringify(upi.data));
+  assert.equal(upi.data.data.payment.paymentStatus, 'paid');
+  assert.equal(upi.data.data.payment.verification, 'staff');
+  assert.equal(upi.data.data.bill.order.paymentStatus, 'paid');
   assert.equal((await api('POST', `/orders/${order.id}/payments`, { token: adminToken, body: { paymentMethod: 'cash' } })).status, 409);
 
   const closed = await api('POST', `/orders/${order.id}/close`, { token: adminToken });
@@ -386,4 +384,125 @@ test('feedback: only the owner, only after served, only once', async () => {
   const dash = await api('GET', '/reports/dashboard', { token: adminToken });
   assert.ok(dash.data.data.feedback.count >= 1);
   assert.ok(dash.data.data.feedback.recent.some((r) => r.comment === 'Tasty'));
+});
+
+test('admin can place and edit orders; kitchen cannot; paid orders are locked', async () => {
+  const tables = (await api('GET', '/tables', { token: adminToken })).data.data;
+  const t = tables.find((x) => x.tableNumber === '03');
+  const menu = (await api('GET', '/menu')).data.data.items;
+  const [a, b] = [menu[0], menu[1]];
+
+  const body = { tableId: t.id, customerName: 'Walk-in guest', items: [{ menuItemId: a.id, quantity: 2 }, { menuItemId: b.id, quantity: 1, notes: 'no onion' }] };
+  assert.equal((await api('POST', '/orders/admin', { token: kitchenToken, body })).status, 403);
+  assert.equal((await api('POST', '/orders/admin', { body })).status, 401);
+  const placed = await api('POST', '/orders/admin', { token: adminToken, body });
+  assert.equal(placed.status, 201, JSON.stringify(placed.data));
+  const id = placed.data.data.id;
+  assert.equal(placed.data.data.statusHistory[0].byName.length > 0, true);
+  const before = placed.data.data.subtotal;
+  assert.equal(before, a.price * 2 + b.price);
+
+  // Edit: change qty of line 0, remove line 1, add a new item.
+  const c = menu[9];
+  const bad = await api('PATCH', `/orders/${id}`, { token: adminToken, body: { items: [{ lineIndex: 9, quantity: 1 }] } });
+  assert.equal(bad.status, 400);
+  const edited = await api('PATCH', `/orders/${id}`, { token: adminToken, body: { customerName: 'Edited', items: [{ lineIndex: 0, quantity: 3 }, { menuItemId: c.id, quantity: 1 }] } });
+  assert.equal(edited.status, 200, JSON.stringify(edited.data));
+  assert.equal(edited.data.data.customerName, 'Edited');
+  assert.equal(edited.data.data.items.length, 2);
+  assert.equal(edited.data.data.subtotal, a.price * 3 + c.price);
+  assert.equal(edited.data.data.statusHistory.at(-1).note, 'Order edited by staff');
+  assert.equal((await api('PATCH', `/orders/${id}`, { token: kitchenToken, body: { customerName: 'X' } })).status, 403);
+  assert.equal((await api('PATCH', `/orders/${id}`, { token: adminToken, body: { items: [] } })).status, 400);
+
+  // Editing keeps the original snapshot price even if the menu price changed.
+  await api('PUT', `/menu/${a.id}`, { token: adminToken, body: { price: a.price + 50 } });
+  const again = await api('PATCH', `/orders/${id}`, { token: adminToken, body: { items: [{ lineIndex: 0, quantity: 1 }] } });
+  assert.equal(again.data.data.items[0].price, a.price);
+
+  // Bill, pay: locked afterwards.
+  await api('POST', `/orders/${id}/bill`, { token: adminToken, body: {} });
+  const billed = await api('PATCH', `/orders/${id}`, { token: adminToken, body: { items: [{ lineIndex: 0, quantity: 2 }] } });
+  assert.equal(billed.status, 200, 'unpaid billed orders can still be edited and re-totalled');
+  assert.equal(billed.data.data.invoiceNumber != null, true);
+  await api('POST', `/orders/${id}/payments`, { token: adminToken, body: { paymentMethod: 'cash' } });
+  assert.equal((await api('PATCH', `/orders/${id}`, { token: adminToken, body: { items: [{ lineIndex: 0, quantity: 5 }] } })).status, 409);
+});
+
+test('push alerts: staff can fetch the key and register a device; customers cannot', async () => {
+  assert.equal((await api('GET', '/push/key')).status, 401);
+  const key = await api('GET', '/push/key', { token: kitchenToken });
+  assert.equal(key.status, 200);
+  assert.ok(key.data.data.publicKey.length > 40);
+  const bad = await api('POST', '/push/subscribe', { token: kitchenToken, body: { endpoint: 'x' } });
+  assert.equal(bad.status, 400);
+  const sub = { endpoint: 'https://127.0.0.1:9/push/abc', keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } };
+  assert.equal((await api('POST', '/push/subscribe', { token: kitchenToken, body: sub })).status, 201);
+  // Placing an order must still work (push delivery failures are swallowed).
+  const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.tableNumber === '03');
+  const item = (await api('GET', '/menu')).data.data.items[8];
+  const placed = await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Push', items: [{ menuItemId: item.id, quantity: 1 }] } });
+  assert.equal(placed.status, 201);
+  assert.equal((await api('POST', '/push/unsubscribe', { token: kitchenToken, body: { endpoint: sub.endpoint } })).status, 200);
+});
+
+test('shared QR: customers list active tables, pick one and get its ordering token', async () => {
+  const list = await api('GET', '/public/tables');
+  assert.equal(list.status, 200);
+  assert.ok(list.data.data.length >= 1);
+  assert.ok(list.data.data.every((t) => t.id && t.tableNumber && !('uniqueQrToken' in t)));
+  const pick = list.data.data[0];
+  const sel = await api('POST', '/public/select-table', { body: { tableId: pick.id } });
+  assert.equal(sel.status, 200);
+  const resolved = await api('GET', `/public/tables/${sel.data.data.token}`);
+  assert.equal(resolved.data.data.id, pick.id);
+  assert.equal((await api('POST', '/public/select-table', { body: { tableId: 'nope' } })).status, 400);
+  assert.equal((await api('POST', '/public/select-table', { body: { tableId: '0'.repeat(24) } })).status, 404);
+  assert.equal((await api('GET', '/tables/qr/shared')).status, 401);
+  const shared = await api('GET', '/tables/qr/shared', { token: adminToken });
+  assert.equal(shared.status, 200);
+  assert.match(shared.data.data.qrCodeUrl, /\/menu$/);
+  assert.match(shared.data.data.qrDataUrl, /^data:image\/png/);
+});
+
+test('staff management is owner-only: another admin cannot change staff access', async () => {
+  const created = await api('POST', '/users', { token: adminToken, body: { name: 'Second Admin', email: 'second@krishnadine.local', role: 'admin', password: 'Second@12345' } });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  assert.equal(created.data.data.isOwner, false);
+  const login = await api('POST', '/auth/login', { body: { email: 'second@krishnadine.local', password: 'Second@12345' } });
+  const change = await api('POST', '/auth/change-password', { token: login.data.data.token, body: { currentPassword: 'Second@12345', newPassword: 'Second@12345x1' } });
+  const second = change.data.data.token;
+  for (const [m, p, body] of [['GET', '/users'], ['POST', '/users', { name: 'X', email: 'x@x.local', role: 'kitchen', password: 'Xx@12345678' }], ['PUT', `/users/${created.data.data.id}`, { role: 'kitchen' }], ['DELETE', `/users/${created.data.data.id}`]]) {
+    assert.equal((await api(m, p, { token: second, body })).status, 403, `${m} ${p}`);
+  }
+  assert.equal((await api('GET', '/reports/daily', { token: second })).status, 200, 'still a normal admin elsewhere');
+  const me = await api('GET', '/auth/me', { token: adminToken });
+  assert.equal(me.data.data.user.isOwner, true);
+  assert.equal((await api('DELETE', `/users/${created.data.data.id}`, { token: adminToken })).status, 200);
+});
+
+test('waiter: can create, edit and manage orders; cannot bill, see reports, settings or staff', async () => {
+  const mk = await api('POST', '/users', { token: adminToken, body: { name: 'Waiter One', email: 'waiter@krishnadine.local', role: 'waiter', password: 'Waiter@12345' } });
+  assert.equal(mk.status, 201, JSON.stringify(mk.data));
+  const login = await api('POST', '/auth/login', { body: { email: 'waiter@krishnadine.local', password: 'Waiter@12345' } });
+  const ch = await api('POST', '/auth/change-password', { token: login.data.data.token, body: { currentPassword: 'Waiter@12345', newPassword: 'Waiter@12345x1' } });
+  const w = ch.data.data.token;
+
+  const tables = await api('GET', '/tables', { token: w });
+  assert.equal(tables.status, 200);
+  const t = tables.data.data.find((x) => x.isActive);
+  const menu = (await api('GET', '/menu')).data.data.items;
+  const item = menu.find((i) => !(i.sizes && i.sizes.length)) || menu[0];
+  const created = await api('POST', '/orders/admin', { token: w, body: { tableId: t.id, customerName: 'Walk-in', items: [{ menuItemId: item.id, quantity: 1 }] } });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const id = created.data.data.id;
+  const edited = await api('PATCH', `/orders/${id}`, { token: w, body: { items: [{ menuItemId: item.id, quantity: 2 }] } });
+  assert.equal(edited.status, 200, JSON.stringify(edited.data));
+  assert.equal((await api('GET', '/orders', { token: w })).status, 200);
+  assert.equal((await api('GET', `/orders/${id}`, { token: w })).status, 200);
+  assert.equal((await api('PATCH', `/orders/${id}/status`, { token: w, body: { status: 'accepted' } })).status, 200);
+
+  for (const [m, p, body] of [['GET', '/reports/dashboard'], ['GET', '/reports/daily'], ['GET', `/orders/${id}/bill`], ['POST', `/orders/${id}/bill`, {}], ['POST', `/orders/${id}/payments`, { paymentMethod: 'cash' }], ['POST', `/orders/${id}/close`], ['DELETE', `/orders/${id}`], ['GET', '/settings'], ['GET', '/users'], ['GET', '/payments']]) {
+    assert.equal((await api(m, p, { token: w, body })).status, 403, `${m} ${p}`);
+  }
 });

@@ -2,7 +2,7 @@
 const express = require('express');
 const a = require('../utils/asyncHandler');
 const validate = require('../middleware/validate');
-const { authenticate, optionalAuth, authorize } = require('../middleware/auth');
+const { authenticate, optionalAuth, authorize, ownerOnly } = require('../middleware/auth');
 const { loginLimiter, orderLimiter, publicLimiter } = require('../middleware/rateLimiters');
 const { imageUpload } = require('../middleware/upload');
 const v = require('../validators');
@@ -17,9 +17,13 @@ const users = require('../controllers/userController');
 const settings = require('../controllers/settingsController');
 const pub = require('../controllers/publicController');
 const uploads = require('../controllers/uploadController');
+const push = require('../controllers/pushController');
 
 const ADMIN = authorize('admin');
 const STAFF = authorize('admin', 'kitchen');
+// Waiters take and manage orders but never see billing, payments, reports or settings.
+const ORDER_STAFF = authorize('admin', 'waiter');
+const ALL_STAFF = authorize('admin', 'kitchen', 'waiter');
 
 const router = express.Router();
 
@@ -34,14 +38,17 @@ authRouter.post('/change-password', authenticate, validate({ body: v.auth.change
 router.use('/auth', authRouter);
 
 // ---- Public (customer) endpoints
+router.get('/public/tables', publicLimiter, a(pub.listTables));
+router.post('/public/select-table', publicLimiter, a(pub.selectTable));
 router.get('/public/tables/:token', publicLimiter, a(pub.resolveTable));
 router.get('/public/settings', publicLimiter, a(settings.publicSettings));
 
 // ---- Tables (admin)
 const tableRouter = express.Router();
 tableRouter.use(authenticate);
-tableRouter.get('/', STAFF, a(tables.list));
+tableRouter.get('/', ALL_STAFF, a(tables.list));
 tableRouter.post('/', ADMIN, validate({ body: v.tables.create }), a(tables.create));
+tableRouter.get('/qr/shared', ADMIN, a(tables.sharedQr));
 tableRouter.get('/qr/bulk', ADMIN, validate({ query: v.tables.bulkQuery }), a(tables.bulkQr));
 tableRouter.get('/qr/bulk.zip', ADMIN, validate({ query: v.tables.bulkQuery }), a(tables.bulkQr));
 tableRouter.put('/:id', ADMIN, validate({ params: v.idParams, body: v.tables.update }), a(tables.update));
@@ -52,6 +59,10 @@ router.use('/tables', tableRouter);
 
 // ---- Menu & categories (read is public; writes are admin; kitchen may toggle availability)
 router.get('/menu', publicLimiter, optionalAuth, validate({ query: v.menu.listQuery }), a(menu.listMenu));
+router.get('/push/key', authenticate, STAFF, a(push.key));
+router.post('/push/subscribe', authenticate, STAFF, a(push.subscribe));
+router.post('/push/unsubscribe', authenticate, STAFF, a(push.unsubscribe));
+router.post('/push/test', authenticate, STAFF, a(push.test));
 router.post('/menu', authenticate, ADMIN, validate({ body: v.menu.create }), a(menu.createItem));
 router.put('/menu/:id', authenticate, ADMIN, validate({ params: v.idParams, body: v.menu.update }), a(menu.updateItem));
 router.patch('/menu/:id/availability', authenticate, STAFF, validate({ params: v.idParams, body: v.menu.availability }), a(menu.setAvailability));
@@ -64,13 +75,15 @@ router.delete('/categories/:id', authenticate, ADMIN, validate({ params: v.idPar
 
 // ---- Orders
 router.post('/orders', orderLimiter, validate({ body: v.orders.create }), a(orders.create));
-router.get('/orders', authenticate, STAFF, validate({ query: v.orders.listQuery }), a(orders.list));
+router.post('/orders/admin', authenticate, ORDER_STAFF, validate({ body: v.orders.adminCreate }), a(orders.createByStaff));
+router.get('/orders', authenticate, ALL_STAFF, validate({ query: v.orders.listQuery }), a(orders.list));
 router.post('/orders/bulk-delete', authenticate, ADMIN, validate({ body: v.orders.bulkDelete }), a(orders.bulkDelete));
 router.post('/orders/purge-old', authenticate, ADMIN, validate({ body: v.orders.purge }), a(orders.purgeOld));
-router.get('/orders/table/:tableId', authenticate, STAFF, validate({ params: v.orders.tableParams, query: v.orders.tableQuery }), a(orders.byTable));
+router.get('/orders/table/:tableId', authenticate, ALL_STAFF, validate({ params: v.orders.tableParams, query: v.orders.tableQuery }), a(orders.byTable));
 router.get('/orders/:id', publicLimiter, optionalAuth, validate({ params: v.idParams, query: v.orders.trackQuery }), a(orders.get));
 router.post('/orders/:id/feedback', publicLimiter, validate({ params: v.idParams, body: v.orders.feedback }), a(orders.feedback));
-router.patch('/orders/:id/status', authenticate, STAFF, validate({ params: v.idParams, body: v.orders.status }), a(orders.updateStatus));
+router.patch('/orders/:id', authenticate, ORDER_STAFF, validate({ params: v.idParams, body: v.orders.edit }), a(orders.edit));
+router.patch('/orders/:id/status', authenticate, ALL_STAFF, validate({ params: v.idParams, body: v.orders.status }), a(orders.updateStatus));
 
 router.delete('/orders/:id', authenticate, ADMIN, validate({ params: v.idParams }), a(orders.remove));
 
@@ -93,11 +106,11 @@ router.get('/reports/weekly', authenticate, ADMIN, validate({ query: v.reports.w
 router.get('/reports/monthly', authenticate, ADMIN, validate({ query: v.reports.monthly }), a(reports.monthly));
 
 // ---- Staff management (admin)
-router.get('/users', authenticate, ADMIN, a(users.list));
-router.post('/users', authenticate, ADMIN, validate({ body: v.users.create }), a(users.create));
-router.put('/users/:id', authenticate, ADMIN, validate({ params: v.idParams, body: v.users.update }), a(users.update));
-router.post('/users/:id/reset-password', authenticate, ADMIN, validate({ params: v.idParams, body: v.users.resetPassword }), a(users.resetPassword));
-router.delete('/users/:id', authenticate, ADMIN, validate({ params: v.idParams }), a(users.remove));
+router.get('/users', authenticate, ADMIN, ownerOnly, a(users.list));
+router.post('/users', authenticate, ADMIN, ownerOnly, validate({ body: v.users.create }), a(users.create));
+router.put('/users/:id', authenticate, ADMIN, ownerOnly, validate({ params: v.idParams, body: v.users.update }), a(users.update));
+router.post('/users/:id/reset-password', authenticate, ADMIN, ownerOnly, validate({ params: v.idParams, body: v.users.resetPassword }), a(users.resetPassword));
+router.delete('/users/:id', authenticate, ADMIN, ownerOnly, validate({ params: v.idParams }), a(users.remove));
 
 // ---- Settings (admin)
 router.get('/settings', authenticate, ADMIN, a(settings.get));
