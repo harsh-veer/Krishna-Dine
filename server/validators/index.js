@@ -144,6 +144,7 @@ const orders = {
   purge: z.object({ olderThanDays: z.coerce.number().int().min(1, 'Choose at least 1 day').max(3650), dryRun: z.boolean().optional().default(false) }),
   tableParams: z.object({ tableId: objectId }),
   tableQuery: z.object({ includeClosed: boolish.optional() }),
+  whatsappBill: z.object({ phone: z.string().trim().max(20).optional() }),
   feedback: z.object({ rating: z.number().int().min(1).max(5), comment: trimmed(500).optional().default('') }),
   adminCreate: z.object({
     tableId: objectId,

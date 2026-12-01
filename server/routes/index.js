@@ -41,6 +41,7 @@ router.use('/auth', authRouter);
 router.get('/public/tables', publicLimiter, a(pub.listTables));
 router.post('/public/select-table', publicLimiter, a(pub.selectTable));
 router.get('/public/tables/:token', publicLimiter, a(pub.resolveTable));
+router.get('/public/bills/:token', publicLimiter, a(pub.bill));
 router.get('/public/settings', publicLimiter, a(settings.publicSettings));
 
 // ---- Tables (admin)
@@ -91,6 +92,7 @@ router.delete('/orders/:id', authenticate, ADMIN, validate({ params: v.idParams 
 router.get('/orders/:id/bill', authenticate, ADMIN, validate({ params: v.idParams }), a(orders.getBill));
 router.post('/orders/:id/bill', authenticate, ADMIN, validate({ params: v.idParams, body: v.orders.bill }), a(orders.generateBill));
 router.post('/orders/:id/payments', authenticate, ADMIN, validate({ params: v.idParams, body: v.orders.payment }), a(orders.recordPayment));
+router.post('/orders/:id/whatsapp', authenticate, ADMIN, validate({ params: v.idParams, body: v.orders.whatsappBill }), a(orders.sendBillWhatsApp));
 router.post('/orders/:id/close', authenticate, ADMIN, validate({ params: v.idParams }), a(orders.close));
 
 router.get('/payments', authenticate, ADMIN, a(payments.list));

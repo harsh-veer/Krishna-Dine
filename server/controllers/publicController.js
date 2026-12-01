@@ -2,6 +2,15 @@
 const { resolveActiveTable } = require('../services/orderService');
 const { Table } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { getPublicBill } = require('../services/billingService');
+
+/** Customer opens the bill link sent on WhatsApp. The token is long and random, so links cannot be guessed. */
+exports.bill = async (req, res) => {
+  const data = await getPublicBill(req.params.token);
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  res.json({ success: true, data });
+};
 
 /** Resolves a QR token into the table a customer is sitting at. */
 exports.resolveTable = async (req, res) => {

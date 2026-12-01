@@ -5,7 +5,8 @@ const { computeTotals } = require('./pricingService');
 const { emitOrderEvent } = require('../sockets/emitter');
 const { refreshTableStatus } = require('./orderService');
 const { getGateway } = require('./paymentGateway');
-const { toStaffOrder } = require('./orderSerializer');
+const { toStaffOrder, toPublicBill } = require('./orderSerializer');
+const wa = require('./whatsappService');
 
 function financialYear(date = new Date()) {
   // Indian financial year runs April to March.
@@ -226,4 +227,63 @@ async function closeOrder(orderId, user) {
   return { order: updated, changed: true };
 }
 
-module.exports = { generateBill, getBill, recordPayment, confirmPayment, verifyGatewayPayment, failPayment, closeOrder, financialYear };
+/**
+ * Sends (or prepares) the bill for the customer's WhatsApp. The number is optional on the order;
+ * staff can type one here, and it is then saved on the order. Returns a wa.me link in "link" mode,
+ * or sends it directly when the WhatsApp Cloud API is configured (falling back to the link on error).
+ */
+async function shareBillOnWhatsApp(orderId, { phone } = {}) {
+  const order = await Order.findById(orderId).select('+billShareToken');
+  if (!order) throw ApiError.notFound('Order not found');
+  if (order.orderStatus === 'cancelled') throw ApiError.conflict('Cancelled orders have no bill to send');
+  if (!order.invoiceNumber) throw ApiError.conflict('Generate the bill first, then send it');
+
+  const raw = phone !== undefined && String(phone).trim() !== '' ? phone : order.customerPhone;
+  if (!raw) throw ApiError.badRequest('Enter the customer\'s WhatsApp number');
+  const phone91 = wa.normalizeIndianMobile(raw);
+  if (!phone91) throw ApiError.badRequest('Enter a valid 10-digit Indian mobile number');
+
+  if (!order.billShareToken) order.billShareToken = wa.newShareToken();
+  const local = phone91.slice(2);
+  if (order.customerPhone !== local) order.customerPhone = local;
+
+  const settings = await Settings.get();
+  const restaurant = { name: settings.restaurantName, address: settings.address, invoiceFooter: settings.invoiceFooter };
+  const link = wa.billUrl(order.billShareToken);
+  const message = wa.buildBillMessage({ restaurant, order }, link);
+  const waUrl = wa.waLink(phone91, message);
+
+  let mode = 'link';
+  let sent = false;
+  let warning = '';
+  const cloud = wa.cloudConfig();
+  if (cloud.enabled) {
+    try {
+      await wa.sendViaCloud({ phone91, restaurant, order, link });
+      mode = 'cloud';
+      sent = true;
+    } catch (e) {
+      warning = `${e.message}. Use the WhatsApp button to send it yourself.`;
+    }
+  }
+
+  order.billSharedAt = new Date();
+  order.billSharedVia = mode;
+  await order.save();
+  emitOrderEvent('order-updated', order, { reason: 'bill-shared' });
+  return { mode, sent, warning, phone: `+${phone91}`, waUrl, billUrl: link, message, bill: await buildBill(order) };
+}
+
+/** Public bill behind the unguessable share link. */
+async function getPublicBill(token) {
+  if (!wa.isShareToken(token)) throw ApiError.notFound('Bill not found');
+  const order = await Order.findOne({ billShareToken: token });
+  if (!order || !order.invoiceNumber || order.orderStatus === 'cancelled') throw ApiError.notFound('Bill not found');
+  const settings = await Settings.get();
+  return {
+    restaurant: { name: settings.restaurantName, brandName: settings.brandName, address: settings.address, phone: settings.phone, invoiceFooter: settings.invoiceFooter },
+    bill: toPublicBill(order),
+  };
+}
+
+module.exports = { shareBillOnWhatsApp, getPublicBill, generateBill, getBill, recordPayment, confirmPayment, verifyGatewayPayment, failPayment, closeOrder, financialYear };

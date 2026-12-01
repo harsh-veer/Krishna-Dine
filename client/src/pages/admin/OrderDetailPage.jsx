@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Ban, Banknote, CheckCircle2, ChefHat, ConciergeBell, HandPlatter, Lock, MessageSquareText, Pencil, Printer, ReceiptText, RefreshCw, Smartphone, ThumbsUp, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Ban, Banknote, CheckCircle2, ChefHat, ConciergeBell, HandPlatter, Lock, MessageCircle, MessageSquareText, Pencil, Printer, ReceiptText, RefreshCw, Send, Smartphone, ThumbsUp, Trash2, TriangleAlert } from 'lucide-react';
 import { orderApi, paymentApi } from '../../services/endpoints';
 import { errorMessage, tokenStore } from '../../services/api';
 import { createSocket, ORDER_EVENTS } from '../../services/socket';
@@ -198,6 +198,7 @@ export default function OrderDetailPage() {
                 <Button variant="secondary" className="w-full" icon={Printer} data-testid="print-invoice">Print invoice</Button>
               </Link>
             )}
+            {o.invoiceNumber && !cancelled && <WhatsAppBill order={o} onBill={setBill} />}
           </div>
 
           {canBill && (
@@ -283,6 +284,101 @@ export default function OrderDetailPage() {
       />
       <CancelOrderDialog order={cancelOpen ? o : null} onClose={() => setCancelOpen(false)} onCancelled={() => load()} />
     </>
+  );
+}
+
+const toLocalMobile = (v) => {
+  let d = String(v || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return /^[6-9]\d{9}$/.test(d) ? d : null;
+};
+
+/** Optional: send the bill to the customer's WhatsApp (number from the order, or typed here). */
+function WhatsAppBill({ order: o, onBill }) {
+  const [phone, setPhone] = useState(o.customerPhone || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    setPhone((p) => p || o.customerPhone || '');
+  }, [o.customerPhone]);
+
+  const send = async () => {
+    if (!toLocalMobile(phone)) {
+      setErr('Enter a valid 10-digit mobile number');
+      return;
+    }
+    setErr('');
+    setBusy(true);
+    // Open the tab right away (inside the tap) so phones do not block it as a pop-up.
+    const win = window.open('', '_blank');
+    try {
+      const res = await orderApi.sendWhatsApp(o.id, phone.trim());
+      setResult(res);
+      if (res.bill) onBill(res.bill);
+      if (res.mode === 'cloud') {
+        win?.close();
+        toast.success(`Bill sent on WhatsApp to ${res.phone}`);
+      } else {
+        if (res.warning) toast.error(res.warning);
+        if (win) {
+          win.opener = null;
+          win.location.href = res.waUrl;
+        }
+      }
+    } catch (e) {
+      win?.close();
+      setErr(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(result.billUrl);
+      toast.success('Bill link copied');
+    } catch {
+      toast.error('Could not copy. Long-press the link to copy it.');
+    }
+  };
+
+  return (
+    <div className="mt-4 rounded-2xl border border-cream-300 bg-cream-50 p-3.5" data-testid="whatsapp-bill">
+      <div className="flex items-center gap-2 text-sm font-bold text-brand-900">
+        <MessageCircle className="h-4 w-4 text-[#1F8A4C]" /> Send bill on WhatsApp <span className="font-normal text-brand-900/50">(optional)</span>
+      </div>
+      <div className="mt-2.5 flex gap-2">
+        <Input
+          type="tel"
+          inputMode="tel"
+          value={phone}
+          onChange={(e) => { setPhone(e.target.value); setErr(''); }}
+          placeholder="Customer's 10-digit number"
+          aria-label="Customer WhatsApp number"
+          data-testid="whatsapp-phone"
+        />
+        <Button className="shrink-0 !bg-[#1F8A4C] hover:!bg-[#18743F]" icon={Send} loading={busy} onClick={send} data-testid="whatsapp-send">Send</Button>
+      </div>
+      {err && <p className="field-error" data-testid="whatsapp-error">{err}</p>}
+      {result && result.mode !== 'cloud' && (
+        <div className="mt-2.5 space-y-1.5 text-xs text-brand-900/70" data-testid="whatsapp-result">
+          <p>WhatsApp should open with the bill typed in. Press <strong>Send</strong> there.</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <a href={result.waUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 underline" data-testid="whatsapp-open">Open WhatsApp again</a>
+            <button type="button" onClick={copyLink} className="font-semibold text-brand-700 underline">Copy bill link</button>
+          </div>
+        </div>
+      )}
+      {!result && o.billSharedAt && (
+        <p className="mt-2 text-xs text-brand-900/55">Last sent {formatDateTime(o.billSharedAt)}{o.billSharedVia === 'cloud' ? ' (automatic)' : ''}</p>
+      )}
+      {!result && !o.billSharedAt && (
+        <p className="mt-2 text-xs text-brand-900/55">Only if the customer wants it. They get the bill and a private link to view or save it.</p>
+      )}
+    </div>
   );
 }
 

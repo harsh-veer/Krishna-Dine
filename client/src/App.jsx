@@ -22,6 +22,7 @@ const DashboardPage = lazy(() => import('./pages/admin/DashboardPage'));
 const OrdersPage = lazy(() => import('./pages/admin/OrdersPage'));
 const OrderDetailPage = lazy(() => import('./pages/admin/OrderDetailPage'));
 const OrderEditorPage = lazy(() => import('./pages/admin/OrderEditorPage'));
+const PublicBillPage = lazy(() => import('./pages/customer/PublicBillPage'));
 const InvoicePage = lazy(() => import('./pages/admin/InvoicePage'));
 const AdminMenuPage = lazy(() => import('./pages/admin/MenuPage'));
 const TablesPage = lazy(() => import('./pages/admin/TablesPage'));
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/menu" element={<TablePickerPage />} />
             <Route path="/menu/:token" element={<MenuPage />} />
             <Route path="/order/:orderId" element={<OrderStatusPage />} />
+            <Route path="/bill/:token" element={<PublicBillPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/change-password" element={<ChangePasswordPage />} />
 

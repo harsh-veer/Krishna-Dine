@@ -63,6 +63,11 @@ const orderSchema = new mongoose.Schema(
     },
 
     invoiceNumber: { type: String },
+    // Unguessable token for the customer's bill link (/bill/<token>), created the first time the bill is shared.
+    billShareToken: { type: String, select: false },
+    // Last time the bill was sent on WhatsApp ("link" = opened in staff WhatsApp, "cloud" = sent by the API).
+    billSharedAt: Date,
+    billSharedVia: { type: String, enum: ['link', 'cloud', null], default: null },
     billGeneratedAt: Date,
     isClosed: { type: Boolean, default: false },
     closedAt: Date,
@@ -77,6 +82,7 @@ const orderSchema = new mongoose.Schema(
 
 orderSchema.index({ orderNumber: 1 }, { unique: true });
 orderSchema.index({ invoiceNumber: 1 }, { unique: true, partialFilterExpression: { invoiceNumber: { $type: 'string' } } });
+orderSchema.index({ billShareToken: 1 }, { unique: true, partialFilterExpression: { billShareToken: { $type: 'string' } } });
 orderSchema.index({ idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } });
 orderSchema.index({ orderStatus: 1, createdAt: -1 });
 orderSchema.index({ table: 1, createdAt: -1 });

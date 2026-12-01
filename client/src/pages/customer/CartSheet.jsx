@@ -148,7 +148,7 @@ export default function CartSheet({ open, onClose, table, tableToken, settings, 
               <Field label={t('cart.name')} error={formState.errors.customerName?.message} htmlFor="customerName">
                 <Input id="customerName" autoComplete="name" placeholder={t('cart.namePh')} {...register('customerName')} />
               </Field>
-              <Field label={t('cart.mobile')} error={formState.errors.customerPhone?.message} htmlFor="customerPhone">
+              <Field label={t('cart.mobile')} hint={t('cart.mobileHint')} error={formState.errors.customerPhone?.message} htmlFor="customerPhone">
                 <Input id="customerPhone" type="tel" inputMode="tel" autoComplete="tel" placeholder={t('cart.mobilePh')} {...register('customerPhone')} />
               </Field>
             </div>

@@ -46,6 +46,8 @@ function toStaffOrder(o) {
     statusHistory: (o.statusHistory || []).map((h) => ({ status: h.status, at: h.at, byName: h.byName || '', note: h.note || '' })),
     invoiceNumber: o.invoiceNumber || null,
     billGeneratedAt: o.billGeneratedAt || null,
+    billSharedAt: o.billSharedAt || null,
+    billSharedVia: o.billSharedVia || null,
     paidAt: o.paidAt || null,
     closedAt: o.closedAt || null,
     localDate: o.localDate,
@@ -60,4 +62,27 @@ function toPublicOrder(o) {
   };
 }
 
-module.exports = { toStaffOrder, toPublicOrder };
+/** Bill as seen through the customer's private bill link: no phone, no staff names, no internal ids. */
+function toPublicBill(o) {
+  return {
+    orderNumber: o.orderNumber,
+    invoiceNumber: o.invoiceNumber || null,
+    tableNumber: o.tableNumber,
+    customerName: o.customerName,
+    items: (o.items || []).map((i) => ({ name: i.name, price: i.price, quantity: i.quantity, isVegetarian: i.isVegetarian, lineTotal: i.lineTotal, notes: i.notes || '' })),
+    subtotal: o.subtotal,
+    serviceChargeRate: o.serviceChargeRate,
+    serviceCharge: o.serviceCharge,
+    gstRate: o.gstRate,
+    tax: o.tax,
+    roundOff: o.roundOff,
+    totalAmount: o.totalAmount,
+    paymentStatus: o.paymentStatus,
+    paymentMethod: o.paymentMethod,
+    paidAt: o.paidAt || null,
+    billGeneratedAt: o.billGeneratedAt || null,
+    createdAt: o.createdAt,
+  };
+}
+
+module.exports = { toStaffOrder, toPublicOrder, toPublicBill };

@@ -120,6 +120,10 @@ exports.recordPayment = async (req, res) => {
   res.status(201).json({ success: true, data: await billing.recordPayment(req.params.id, req.body, req.user) });
 };
 
+exports.sendBillWhatsApp = async (req, res) => {
+  res.json({ success: true, data: await billing.shareBillOnWhatsApp(req.params.id, req.body || {}) });
+};
+
 exports.close = async (req, res) => {
   const { order, changed } = await billing.closeOrder(req.params.id, req.user);
   res.json({ success: true, data: toStaffOrder(order), meta: { changed } });

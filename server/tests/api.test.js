@@ -506,3 +506,45 @@ test('waiter: can create, edit and manage orders; cannot bill, see reports, sett
     assert.equal((await api(m, p, { token: w, body })).status, 403, `${m} ${p}`);
   }
 });
+
+test('whatsapp bill: admin only, needs a bill and a valid number, private unguessable link', async () => {
+  const tables = (await api('GET', '/tables', { token: adminToken })).data.data;
+  const t = tables.find((x) => x.isActive);
+  const menu = (await api('GET', '/menu')).data.data.items;
+  const item = menu.find((i) => !(i.sizes && i.sizes.length)) || menu[0];
+  const placed = await api('POST', '/orders/admin', { token: adminToken, body: { tableId: t.id, customerName: 'Ravi', items: [{ menuItemId: item.id, quantity: 2 }] } });
+  const id = placed.data.data.id;
+
+  assert.equal((await api('POST', `/orders/${id}/whatsapp`, { token: kitchenToken, body: { phone: '9876543210' } })).status, 403);
+  assert.equal((await api('POST', `/orders/${id}/whatsapp`, { body: { phone: '9876543210' } })).status, 401);
+  assert.equal((await api('POST', `/orders/${id}/whatsapp`, { token: adminToken, body: { phone: '9876543210' } })).status, 409, 'bill must exist first');
+  await api('POST', `/orders/${id}/bill`, { token: adminToken, body: {} });
+  assert.equal((await api('POST', `/orders/${id}/whatsapp`, { token: adminToken, body: {} })).status, 400, 'no number on the order');
+  assert.equal((await api('POST', `/orders/${id}/whatsapp`, { token: adminToken, body: { phone: '12345' } })).status, 400);
+
+  const sent = await api('POST', `/orders/${id}/whatsapp`, { token: adminToken, body: { phone: '+91 98765-43210' } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.data));
+  const d = sent.data.data;
+  assert.equal(d.mode, 'link');
+  assert.equal(d.sent, false);
+  assert.match(d.waUrl, /^https:\/\/wa\.me\/919876543210\?text=/);
+  assert.match(d.message, /Total: ₹/);
+  assert.doesNotMatch(d.message, /GST/);
+  const token = d.billUrl.split('/bill/')[1];
+  assert.match(token, /^[A-Za-z0-9_-]{24}$/);
+  assert.equal(d.bill.order.customerPhone, '9876543210', 'typed number is saved on the order');
+  assert.equal(d.bill.order.billSharedVia, 'link');
+
+  // Same link on resend.
+  const again = await api('POST', `/orders/${id}/whatsapp`, { token: adminToken, body: {} });
+  assert.equal(again.data.data.billUrl, d.billUrl);
+
+  const pub = await api('GET', `/public/bills/${token}`);
+  assert.equal(pub.status, 200);
+  assert.equal(pub.data.data.bill.customerName, 'Ravi');
+  assert.equal(pub.data.data.bill.customerPhone, undefined, 'public bill never shows the phone');
+  assert.equal(JSON.stringify(pub.data).includes(id), false, 'no internal ids');
+  assert.equal((await api('GET', `/public/bills/${token.slice(0, -1)}x`)).status, 404);
+  assert.equal((await api('GET', '/public/bills/abc')).status, 404);
+  assert.equal(JSON.stringify((await api('GET', `/orders/${id}`, { token: adminToken })).data).includes(token), false, 'token not leaked in staff payloads');
+});
