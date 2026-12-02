@@ -16,6 +16,7 @@ import { Button, EmptyState, FullPageSpinner } from '../../components/ui';
 import { formatINR } from '../../utils/format';
 import { useDebounce } from '../../hooks/useDebounce';
 import { myOrders } from './myOrders';
+import { sortCustomerCategories } from '../../utils/menuOrder';
 
 export default function MenuPage() {
   const { token } = useParams();
@@ -105,7 +106,7 @@ function TableMenu({ table, tableToken }) {
 
   const sections = useMemo(() => {
     if (!menu) return [];
-    return menu.categories
+    return sortCustomerCategories(menu.categories)
       .map((c) => ({
         ...c,
         items: menu.items.filter(
@@ -114,6 +115,11 @@ function TableMenu({ table, tableToken }) {
       }))
       .filter((s) => s.items.length > 0);
   }, [menu, search]);
+
+  // The first section (Drinks) is the one shown as open when the menu loads.
+  useEffect(() => {
+    if (sections.length && !sections.some((s) => s.id === activeCat)) setActiveCat(sections[0].id);
+  }, [sections, activeCat]);
 
   // Highlight the category chip for the section in view.
   useEffect(() => {
