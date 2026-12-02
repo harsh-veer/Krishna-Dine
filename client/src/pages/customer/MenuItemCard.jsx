@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Minus, Plus, Clock, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import FoodImage from '../../components/FoodImage';
@@ -70,7 +71,9 @@ export default function MenuItemCard({ item }) {
           )}
         </div>
       </div>
-      {picking && <OptionsSheet item={item} onClose={() => setPicking(false)} />}
+      {/* Rendered at the page root: inside the card, the card's animation transform trapped the
+          sheet, so the next dish's ADD button floated on top of it. */}
+      {picking && createPortal(<OptionsSheet item={item} onClose={() => setPicking(false)} />, document.body)}
     </article>
   );
 }
