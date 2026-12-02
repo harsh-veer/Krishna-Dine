@@ -17,6 +17,7 @@ import { formatINR } from '../../utils/format';
 import { useDebounce } from '../../hooks/useDebounce';
 import { myOrders } from './myOrders';
 import { sortCustomerCategories } from '../../utils/menuOrder';
+import { sortDishes } from '../../utils/dishOrder';
 
 export default function MenuPage() {
   const { token } = useParams();
@@ -106,11 +107,14 @@ function TableMenu({ table, tableToken }) {
 
   const sections = useMemo(() => {
     if (!menu) return [];
-    return sortCustomerCategories(menu.categories)
+    return sortCustomerCategories(menu.categories, menu.items)
       .map((c) => ({
         ...c,
-        items: menu.items.filter(
-          (i) => i.category === c.id && (!search || [i.name, i.nameHi, i.description, i.descriptionHi].some((x) => (x || '').toLowerCase().includes(search)))
+        // Dishes in the order of the printed menu card.
+        items: sortDishes(
+          menu.items.filter(
+            (i) => i.category === c.id && (!search || [i.name, i.nameHi, i.description, i.descriptionHi].some((x) => (x || '').toLowerCase().includes(search)))
+          )
         ),
       }))
       .filter((s) => s.items.length > 0);
