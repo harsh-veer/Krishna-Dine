@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChefHat, Coffee, CookingPot, Flame, IceCreamBowl, Salad, Soup, UtensilsCrossed, Wheat, Utensils } from 'lucide-react';
 import { assetUrl } from '../services/config';
+import { dishPhoto } from '../utils/dishPhotos';
 
 // Illustrated placeholders per category: always render, never a broken image.
 const STYLES = {
@@ -35,7 +36,21 @@ export function FoodPlaceholder({ name, category, className = '' }) {
 }
 
 export default function FoodImage({ src, name, category, className = '' }) {
-  const [failed, setFailed] = useState(false);
-  if (!src || failed) return <FoodPlaceholder name={name} category={category} className={className} />;
-  return <img src={assetUrl(src)} alt={name} loading="lazy" onError={() => setFailed(true)} className={`object-cover ${className}`} />;
+  // An uploaded photo first, then the AI photo for dishes on the printed menu card,
+  // then the illustrated placeholder. A photo that fails to load falls to the next one.
+  const sources = [src && assetUrl(src), dishPhoto(name)].filter(Boolean);
+  const [failed, setFailed] = useState([]);
+  const url = sources.find((u) => !failed.includes(u));
+  if (!url) return <FoodPlaceholder name={name} category={category} className={className} />;
+  return (
+    <img
+      key={url}
+      src={url}
+      alt={name}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed((f) => [...f, url])}
+      className={`bg-cream-200 object-cover ${className}`}
+    />
+  );
 }
