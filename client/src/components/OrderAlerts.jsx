@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { BellOff, BellRing, CheckCircle2, CircleAlert, MonitorSmartphone, Send, Volume2, X } from 'lucide-react';
+import { BellOff, BellRing, CheckCircle2, CircleAlert, Lock, MonitorSmartphone, Send, Volume2, X } from 'lucide-react';
 import { useChime } from '../hooks/useChime';
 import { usePushAlerts, isIOS, isStandalone } from '../hooks/usePushAlerts';
 import { createSocket } from '../services/socket';
 import { tokenStore, errorMessage } from '../services/api';
 import { storage } from '../services/storage';
 import { Button, Modal } from './ui';
+import { useAuth } from '../context/AuthContext';
+import { keepAlive } from '../services/alarmAudio';
 
 const ROLE_LABEL = { admin: 'Owner / admin', kitchen: 'Kitchen', waiter: 'Waiter' };
 const RING_EVERY_MS = 10000;
@@ -42,6 +44,37 @@ function useWakeLock() {
   return { supported, on, toggle };
 }
 
+/**
+ * "Ring with screen locked": keeps the panel alive in the background (see services/alarmAudio.js).
+ * On by default for kitchen and waiter. Browsers need a tap before audio may start, so it starts on
+ * the first tap anywhere and again after every tap if it was stopped.
+ */
+function useScreenOffRinging(defaultOn) {
+  const [wanted, setWanted] = useState(() => keepAlive.wanted(defaultOn));
+  const [running, setRunning] = useState(keepAlive.isOn());
+  useEffect(() => keepAlive.subscribe(setRunning), []);
+  useEffect(() => {
+    if (!wanted) return undefined;
+    keepAlive.start();
+    const onTap = () => { if (!keepAlive.isOn()) keepAlive.start(); };
+    window.addEventListener('pointerdown', onTap, true);
+    window.addEventListener('keydown', onTap, true);
+    return () => {
+      window.removeEventListener('pointerdown', onTap, true);
+      window.removeEventListener('keydown', onTap, true);
+    };
+  }, [wanted]);
+  // Leaving the panel (sign out, other page) stops it.
+  useEffect(() => () => keepAlive.stop(), []);
+  const toggle = () => {
+    const next = !wanted;
+    keepAlive.setWanted(next);
+    setWanted(next);
+    if (next) keepAlive.start(); else keepAlive.stop();
+  };
+  return { supported: keepAlive.supported, wanted, running, toggle };
+}
+
 function Row({ ok, title, detail, children }) {
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-cream-200 bg-cream-50 p-3">
@@ -66,6 +99,8 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
   const chime = useChime();
   const push = usePushAlerts();
   const wake = useWakeLock();
+  const { user } = useAuth();
+  const locked = useScreenOffRinging(user?.role === 'kitchen' || user?.role === 'waiter');
   const [open, setOpen] = useState(false);
   const [server, setServer] = useState(null);
   const [testing, setTesting] = useState(false);
@@ -223,6 +258,24 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
           </Row>
           {push.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800" data-testid="push-error">{push.error}</p>}
 
+          {locked.supported && (
+            <Row
+              ok={locked.running}
+              title="Ring with the screen locked (Android)"
+              detail={
+                locked.running
+                  ? 'On. Leave this panel open and lock the phone: the alarm tone still rings for new orders. The lock screen shows "Listening for new orders". Uses some battery, so keep the phone on a charger.'
+                  : locked.wanted
+                    ? 'Starting… tap anywhere on the screen once.'
+                    : 'Off. Turn on to hear the alarm tone, not just a notification, while the phone is locked.'
+              }
+            >
+              <Button size="sm" variant={locked.wanted ? 'secondary' : 'primary'} icon={Lock} onClick={locked.toggle} data-testid="locked-toggle">
+                {locked.wanted ? 'Turn off' : 'Turn on'}
+              </Button>
+            </Row>
+          )}
+
           {wake.supported && (
             <Row ok={wake.on} title="Keep screen on" detail="Useful for the kitchen tablet: the screen never sleeps while this panel is open, so the ringing always plays.">
               <Button size="sm" variant="secondary" onClick={wake.toggle} data-testid="wake-toggle">{wake.on ? 'Let screen sleep' : 'Keep screen on'}</Button>
@@ -251,7 +304,8 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
               <li>Install the app: open the site in Chrome, menu ⋮ → "Install app" / "Add to Home screen", and use it from the home-screen icon (or the Krishna Dine APK).</li>
               <li>Phone Settings → Apps → Chrome (and Krishna Dine) → Notifications: allowed, and the <b>krishna-dine.vercel.app</b> category set to <b>Sound / Alert / High</b>, not Silent.</li>
               <li>Phone Settings → Apps → Chrome (and Krishna Dine) → Battery: <b>Unrestricted</b> / "No restrictions". On Xiaomi, Vivo, Oppo, Realme also turn on <b>Autostart</b> and lock the app in Recent apps.</li>
-              <li>Turn off Do Not Disturb and keep ring/notification volume up.</li>
+              <li>Turn off Do Not Disturb and keep the <b>media volume</b> up (the alarm tone uses it) as well as notification volume.</li>
+              <li>Louder alerts when the panel is closed: in the same notification category, tap <b>Sound</b> and pick an alarm ringtone. Every new order (and every 30-second repeat until it is accepted) then plays that tone.</li>
               <li>Tap "Send a test alert" above and lock the screen to check.</li>
             </ol>
             <p className="mt-2 font-semibold">हिंदी: ऐप इंस्टॉल करें → नोटिफ़िकेशन Allow करें → बैटरी में "Unrestricted" चुनें → Do Not Disturb बंद रखें → ऊपर "Send a test alert" दबाकर जाँचें।</p>
@@ -264,7 +318,7 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
               <li>Settings → Notifications → Krishna Dine: Allow, Sounds on. Focus/Silent mode will mute it.</li>
             </ol>
           </details>
-          <p className="text-xs text-brand-900/60">When the app is closed, phones play their normal notification sound. A website cannot loop its own alarm in the background; the loud repeating alarm plays while a panel is open.</p>
+          <p className="text-xs text-brand-900/60">With the panel open (screen on or locked with "Ring with the screen locked"), the loud alarm repeats until the order is accepted. If the panel is closed or the phone stops it, the phone notification comes instead, repeated every 30 seconds until someone accepts the order. iPhones do not allow the locked-screen alarm.</p>
         </div>
       </Modal>
     </>

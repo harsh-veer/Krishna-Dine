@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { storage } from '../services/storage';
+import { ringAlarm } from '../services/alarmAudio';
 
 /**
  * New-order sound generated with the Web Audio API (no audio file to load or break).
@@ -51,16 +52,10 @@ export function useChime() {
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
   }, []);
 
-  const lastPlayed = useRef(0);
-  const play = useCallback(() => {
-    if (!enabled) return;
+  const playTones = useCallback(() => {
     const ctx = ensureCtx();
     if (!ctx || ctx.state !== 'running') return;
-    // The same order can arrive over the live connection and as a push message: ring once.
-    if (Date.now() - lastPlayed.current < 3000) return;
-    lastPlayed.current = Date.now();
     // Siren-style alarm: alternating high/low tones for about 3 seconds, clearly different from a normal notification.
-    try { navigator.vibrate?.([500, 200, 500, 200, 500]); } catch { /* not supported */ }
     const master = ctx.createGain();
     master.gain.value = 0.7;
     master.connect(ctx.destination);
@@ -78,7 +73,18 @@ export function useChime() {
       osc.start(t);
       osc.stop(t + 0.4);
     }
-  }, [enabled, ensureCtx]);
+  }, [ensureCtx]);
+
+  const lastPlayed = useRef(0);
+  const play = useCallback(() => {
+    if (!enabled) return;
+    // The same order can arrive over the live connection and as a push message: ring once.
+    if (Date.now() - lastPlayed.current < 3000) return;
+    lastPlayed.current = Date.now();
+    try { navigator.vibrate?.([500, 200, 500, 200, 500]); } catch { /* not supported */ }
+    // An audio element keeps playing with the screen locked; Web Audio is the fallback.
+    ringAlarm().catch(() => playTones());
+  }, [enabled, playTones]);
 
   playRef.current = play;
 

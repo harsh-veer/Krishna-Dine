@@ -63,6 +63,9 @@ async function run(browser, role, startUrl) {
     PushManager.prototype.getSubscription = async function getSubscription() { return fake(); };
     PushManager.prototype.subscribe = async function subscribe() { localStorage.setItem('fakePush', 'https://fcm.googleapis.com/fcm/send/fake-' + Math.random().toString(36).slice(2)); return fake(); };
     window.__tones = 0;
+    window.__siren = 0;
+    const origPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function play() { if (this.loop) window.__hum = this; else window.__siren += 1; return origPlay.call(this); };
     const orig = (window.AudioContext || window.webkitAudioContext).prototype.createOscillator;
     (window.AudioContext || window.webkitAudioContext).prototype.createOscillator = function patched() { window.__tones += 1; return orig.call(this); };
   });
@@ -99,6 +102,15 @@ async function run(browser, role, startUrl) {
 
   await page.getByTestId('alerts-button').click();
   await page.getByTestId('alerts-sheet').waitFor();
+  if (role !== 'admin') {
+    await page.waitForFunction(() => window.__hum && !window.__hum.paused, null, { timeout: 5000 });
+    const humPlaying = await page.evaluate(() => Boolean(window.__hum && !window.__hum.paused && window.__hum.loop));
+    const txt = await page.getByTestId('locked-toggle').textContent();
+    ok(/Turn off/.test(txt), 'Ring-with-screen-locked is on by default for ' + role);
+    ok(/Listening for new orders/.test(await page.getByTestId('alerts-sheet').textContent()) && humPlaying === true, 'Background keep-alive sound is playing (lock screen shows "Listening for new orders")');
+  } else {
+    ok(/Turn on/.test(await page.getByTestId('locked-toggle').textContent()), 'Ring-with-screen-locked is off by default for the owner');
+  }
   await page.getByTestId('alerts-test').click();
   await page.getByTestId('alerts-test-result').waitFor();
   ok(tests.some((t) => t.role === role && t.endpoint), 'Test alert is sent to this phone only');
@@ -112,7 +124,7 @@ async function run(browser, role, startUrl) {
   const regId = await new Promise((resolve) => {
     cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => { const r = e.registrations.find((x) => x.scopeURL.startsWith('http://localhost:5173')); if (r) resolve(r.registrationId); });
   });
-  const before = await page.evaluate(() => window.__tones);
+  const before = await page.evaluate(() => window.__tones + window.__siren);
   await cdp.send('ServiceWorker.deliverPushMessage', { origin: 'http://localhost:5173', registrationId: regId, data: JSON.stringify({ type: 'new-order', title: 'New order · Table 9', body: '2 items', tag: 'order-x', url: '/kitchen' }) });
   let notes = [];
   for (let i = 0; i < 40 && !notes.length; i += 1) {
@@ -121,16 +133,17 @@ async function run(browser, role, startUrl) {
   }
   if (!notes.length) await page.screenshot({ path: `${SHOTS}/fail-notes-${role}.png` });
   ok(notes.length && notes[0].title === 'New order · Table 9' && notes[0].requireInteraction, 'Push message shows a phone notification that stays until tapped');
-  await page.waitForFunction((b) => window.__tones > b, before, { timeout: 5000 });
+  await page.waitForFunction((b) => window.__tones + window.__siren > b, before, { timeout: 5000 });
   ok(true, 'Open panel also rings when the push arrives');
 
   if (role !== 'kitchen') {
     await page.waitForTimeout(3500); // past the de-duplication window
-    const b2 = await page.evaluate(() => window.__tones);
+    const b2 = await page.evaluate(() => window.__tones + window.__siren);
     io.emit('new-order', { order: order('o-' + role) });
     await page.getByTestId('new-order-toast').waitFor({ timeout: 8000 });
     await page.getByTestId('stop-ringing').waitFor();
-    ok(await page.evaluate((b) => window.__tones > b, b2), 'Live new order rings and pops up on the panel');
+    ok(await page.evaluate((b) => window.__tones + window.__siren > b, b2), 'Live new order rings and pops up on the panel');
+    ok(await page.evaluate(() => window.__siren > 0), 'Ringing uses the alarm-tone audio player (keeps working with the screen locked)');
     await page.screenshot({ path: `${SHOTS}/alerts-${role}-3-ringing.png` });
     io.emit('order-accepted', { order: { ...order('o-' + role), orderStatus: 'accepted' } });
     await page.getByTestId('stop-ringing').waitFor({ state: 'detached', timeout: 5000 });

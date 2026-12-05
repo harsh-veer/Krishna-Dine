@@ -8,6 +8,8 @@ process.env.NODE_ENV = 'test';
 process.env.VAPID_PUBLIC_KEY = 'BPubKeyForTest';
 process.env.VAPID_PRIVATE_KEY = 'privKeyForTest';
 process.env.PUBLIC_MENU_URL = 'https://krishna-dine.vercel.app';
+process.env.PUSH_REPEAT_SECONDS = '0.2';
+process.env.PUSH_REPEAT_COUNT = '3';
 
 let subs = [];
 const sent = [];
@@ -49,7 +51,7 @@ test('owner, kitchen and waiter phones all get the new-order alert, each opening
   await push.subscribe(user('kitchen'), { endpoint: 'https://fcm/kitchen', keys });
   await push.subscribe(user('waiter'), { endpoint: 'https://fcm/waiter', keys });
   assert.deepStrictEqual(subs.map((s) => s.role).sort(), ['admin', 'kitchen', 'waiter']);
-  push.notifyNewOrder(order);
+  push.notifyNewOrder(order, { stillPending: async () => false });
   await new Promise((r) => setTimeout(r, 50));
   assert.strictEqual(sent.length, 3);
   const by = Object.fromEntries(sent.map((s) => [s.endpoint.split('/').pop(), s]));
@@ -89,4 +91,20 @@ test('service worker can renew a rotated subscription using the old endpoint', a
   assert.strictEqual(ok, true);
   assert.ok(subs.find((s) => s.endpoint === 'https://fcm/k3' && s.role === 'kitchen'));
   assert.strictEqual(await push.renew('https://fcm/unknown', { endpoint: 'https://fcm/x', keys }), false);
+});
+
+test('the alert repeats for kitchen and waiter until the order is accepted', async () => {
+  subs = []; sent.length = 0; failFor = {};
+  await push.subscribe(user('admin'), { endpoint: 'https://fcm/a', keys });
+  await push.subscribe(user('kitchen'), { endpoint: 'https://fcm/k', keys });
+  await push.subscribe(user('waiter'), { endpoint: 'https://fcm/w', keys });
+  let pending = true;
+  push.notifyNewOrder(order, { stillPending: async () => pending });
+  await new Promise((r) => setTimeout(r, 300)); // first alert + one repeat
+  pending = false; // kitchen accepts
+  await new Promise((r) => setTimeout(r, 700));
+  const repeats = sent.filter((s) => /Still waiting/.test(s.body.title));
+  assert.deepStrictEqual(repeats.map((s) => s.endpoint.split('/').pop()).sort(), ['k', 'w']);
+  assert.strictEqual(sent.length, 5);
+  assert.strictEqual(repeats[0].body.tag, 'order-o1', 'same tag, so it replaces the old notification and rings again');
 });

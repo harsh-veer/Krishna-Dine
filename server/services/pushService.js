@@ -127,18 +127,46 @@ async function sendToStaff(payload, { roles = ROLES, filter = {} } = {}) {
   return { devices: subs.length, sent: results.filter((r) => r.ok).length, errors: results.filter((r) => !r.ok) };
 }
 
-/** Fire and forget: a push failure must never break order placement. */
-function notifyNewOrder(order) {
+// Repeat the alert while nobody has accepted the order, so a locked phone keeps ringing
+// (each repeat plays the phone's notification sound again). PUSH_REPEAT_SECONDS=0 turns it off.
+const REPEAT_SECONDS = Number(process.env.PUSH_REPEAT_SECONDS ?? 30);
+const REPEAT_COUNT = Number(process.env.PUSH_REPEAT_COUNT ?? 6);
+
+function newOrderPayload(order, attempt) {
   const count = order.items.reduce((n, i) => n + i.quantity, 0);
   const id = order._id.toString();
-  sendToStaff({
+  return {
     type: 'new-order',
-    title: `🔔 New order · Table ${order.tableNumber}`,
-    body: `${count} item${count === 1 ? '' : 's'} · ${order.customerName || 'Guest'}${order.orderNumber ? ` · #${order.orderNumber}` : ''}`,
+    title: attempt ? `🔔 Still waiting · Table ${order.tableNumber}` : `🔔 New order · Table ${order.tableNumber}`,
+    body: `${count} item${count === 1 ? '' : 's'} · ${order.customerName || 'Guest'}${order.orderNumber ? ` · #${order.orderNumber}` : ''}${attempt ? ' · not accepted yet' : ''}`,
     tag: `order-${id}`,
     orderId: id,
     urls: { admin: `/admin/orders/${id}`, kitchen: '/kitchen', waiter: `/waiter/orders/${id}` },
-  }).catch((err) => console.warn('[push] new-order alert failed:', err.message));
+  };
+}
+
+/** Fire and forget: a push failure must never break order placement. */
+function notifyNewOrder(order, { stillPending } = {}) {
+  sendToStaff(newOrderPayload(order, 0)).catch((err) => console.warn('[push] new-order alert failed:', err.message));
+  if (!(REPEAT_SECONDS > 0 && REPEAT_COUNT > 0)) return;
+  const check = stillPending || (async () => {
+    const { Order } = require('../models');
+    const o = await Order.findById(order._id).select('orderStatus').lean();
+    return Boolean(o && o.orderStatus === 'pending');
+  });
+  let attempt = 0;
+  const again = async () => {
+    attempt += 1;
+    try {
+      if (!(await check())) return;
+      // Kitchen and waiters only: the owner gets the first alert, not the repeats.
+      await sendToStaff(newOrderPayload(order, attempt), { roles: ['kitchen', 'waiter'] });
+    } catch (err) {
+      console.warn('[push] repeat alert failed:', err.message);
+    }
+    if (attempt < REPEAT_COUNT) setTimeout(again, REPEAT_SECONDS * 1000).unref?.();
+  };
+  setTimeout(again, REPEAT_SECONDS * 1000).unref?.();
 }
 
 async function status(user, endpoint) {
