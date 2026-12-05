@@ -136,6 +136,7 @@ async function staffPage(browser, email, vp, url) {
     await phone.locator('[data-testid=feedback-card]').scrollIntoViewIfNeeded();
     await phone.screenshot({ path: path.join(out, 'rating-1-bill-link.png') });
     await phone.click('[data-testid=star-5]');
+    ok(await phone.locator('[data-testid=feedback-comment]').isVisible() && (await phone.textContent('[data-testid=feedback-card]')).includes('(optional)'), 'comment box appears right after tapping a star, marked optional');
     ok((await phone.textContent('[data-testid=feedback-label]')).includes('Excellent'), 'picking 5 stars shows "Excellent!"');
     await phone.fill('[data-testid=feedback-comment]', 'Paneer was very soft, loved the lassi');
     await phone.screenshot({ path: path.join(out, 'rating-2-bill-picked.png') });
@@ -188,6 +189,8 @@ async function staffPage(browser, email, vp, url) {
     ok((await p2.textContent('[data-testid=feedback-card]')).includes('बिल तैयार'), 'order page shows the Hindi "bill is ready, rate the food" box');
     await p2.screenshot({ path: path.join(out, 'rating-10-order-page-hindi.png') });
     await p2.click('[data-testid=star-2]');
+    ok((await p2.textContent('[data-testid=feedback-card]')).includes('वैकल्पिक'), 'comment box appears after the stars, marked optional (Hindi)');
+    await p2.screenshot({ path: path.join(out, 'rating-12-comment-optional-hindi.png') });
     await p2.fill('[data-testid=feedback-comment]', 'Chowmein thoda thanda tha');
     await p2.click('[data-testid=feedback-send]');
     await p2.waitForSelector('[data-testid=feedback-done]');

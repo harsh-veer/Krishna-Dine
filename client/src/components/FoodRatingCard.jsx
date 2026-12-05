@@ -61,7 +61,8 @@ export default function FoodRatingCard({ given, submit, highlight = false, class
         {rating > 0 && <p className="mt-1 text-sm font-semibold text-gold-600" data-testid="feedback-label">{t(`fb.r${rating}`)}</p>}
         {rating > 0 && (
           <div className="mt-3 text-left">
-            <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} rows={2} placeholder={t('fb.comment')} className="input w-full" data-testid="feedback-comment" />
+            <label htmlFor="food-comment" className="mb-1 block text-xs font-semibold text-brand-900/60">{t('fb.commentLabel')}</label>
+            <textarea id="food-comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} rows={2} placeholder={t('fb.comment')} className="input w-full" data-testid="feedback-comment" />
             <Button className="mt-3 w-full" size="lg" loading={busy} onClick={send} data-testid="feedback-send">{t('fb.send')}</Button>
           </div>
         )}
