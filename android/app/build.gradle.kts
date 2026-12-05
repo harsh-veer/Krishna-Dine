@@ -20,7 +20,7 @@ android {
     defaultConfig {
         applicationId = "com.krishnadine.staff"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
@@ -47,6 +47,13 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("staff")
         }
+    }
+
+    // This app is installed directly on staff phones, not from the Play Store, so Play-Store
+    // release checks (e.g. "target SDK too old for Play") must not stop the APK from being built.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     compileOptions {

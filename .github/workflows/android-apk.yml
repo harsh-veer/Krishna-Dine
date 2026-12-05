@@ -103,9 +103,12 @@ jobs:
             echo '```'
             echo "code=${{ steps.code.outcome }} java=${{ steps.java.outcome }} sdk=${{ steps.sdk.outcome }} build=${{ steps.build.outcome }} keep=${{ steps.keep.outcome }} publish=${{ steps.publish.outcome }}"
             if [ -f "$RUNNER_TEMP/build.log" ]; then
-              grep -E "FAILURE|What went wrong|wrong:|> |error:|e: |Could not|not found|BUILD FAILED" "$RUNNER_TEMP/build.log" | head -60
-              echo "----- last lines -----"
-              tail -40 "$RUNNER_TEMP/build.log"
+              grep -E "FAILURE|What went wrong|wrong:|> |[Ee]rror:|Fatal|e: |Could not|not found|BUILD FAILED" "$RUNNER_TEMP/build.log" | grep -v "^\s*at " | head -80
+              for f in app/build/reports/lint-results*.txt android/app/build/reports/lint-results*.txt; do
+                [ -f "$f" ] && { echo "----- lint: $f -----"; grep -E -A3 "Error:|Fatal" "$f" | head -60; }
+              done
+              echo "----- last lines (without Java stack lines) -----"
+              grep -v "^\s*at " "$RUNNER_TEMP/build.log" | tail -40
             else
               echo "The build step did not start: an earlier setup step failed (see the red step in the log)."
             fi
