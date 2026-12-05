@@ -343,3 +343,27 @@ After ordering, the customer's order page offers one quick memory game per order
 - A game can only start before the bill is made and while the order is unpaid. A win is applied only while the order is still unpaid and open, once per order. If the bill was already made during play, it is recalculated (like an order edit).
 - The discount comes off the food subtotal (before any service charge) and shows on the customer's order page, the admin order page (gold "Won X% off in game" badge), the invoice, the WhatsApp bill and the reports ("Game discounts").
 - Tests: `node --test server/tests/game.test.js` (no database) and `node e2e/discount-game.cjs` (mocked API, needs Vite on :5173).
+
+## Order alerts (owner, kitchen, waiter)
+
+Every staff panel has an **Alerts** button in the header (owner: floating bell above "Ratings today").
+It shows whether this phone will ring, turns alerts on, sends a test alert to this phone only,
+can keep the screen awake, and lists setup steps (in English and Hindi).
+
+- **App open**: a loud repeating alarm plus a pop-up for every new order, until someone accepts it
+  or taps "Stop ringing". Browsers need one tap on the screen before they allow sound.
+- **App closed, other app open, or screen locked**: Web Push. Every new order is pushed to every
+  registered owner, kitchen and waiter phone with high urgency; the notification stays until tapped
+  and opens the right page. The phone plays its normal notification sound (a website cannot loop
+  its own alarm in the background).
+- iPhone/iPad: only from the app added to the Home Screen (iOS 16.4+).
+- Android: allow notifications, set the site's notification category to Sound/High, set Chrome /
+  the app's battery usage to Unrestricted (plus Autostart on Xiaomi, Vivo, Oppo, Realme).
+
+No setup is needed on the server: VAPID keys are generated once and kept in MongoDB. Optional env
+vars: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (set both, e.g. from `npx web-push generate-vapid-keys`)
+and `VAPID_SUBJECT` (defaults to the https site address from `PUBLIC_MENU_URL`/`CORS_ORIGINS`).
+Changing the keys makes every phone re-register automatically the next time a panel is opened.
+
+Check: `node --test server/tests/push.unit.test.js` (no database) and `e2e/push-alerts.cjs`
+(mock API, see the file header).

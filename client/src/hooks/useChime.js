@@ -46,15 +46,19 @@ export function useChime() {
   const playRef = useRef(null);
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return undefined;
-    const onMsg = (e) => { if (e.data && e.data.type === 'new-order') playRef.current?.(); };
+    const onMsg = (e) => { if (e.data && (e.data.type === 'new-order' || e.data.type === 'test')) playRef.current?.(); };
     navigator.serviceWorker.addEventListener('message', onMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
   }, []);
 
+  const lastPlayed = useRef(0);
   const play = useCallback(() => {
     if (!enabled) return;
     const ctx = ensureCtx();
     if (!ctx || ctx.state !== 'running') return;
+    // The same order can arrive over the live connection and as a push message: ring once.
+    if (Date.now() - lastPlayed.current < 3000) return;
+    lastPlayed.current = Date.now();
     // Siren-style alarm: alternating high/low tones for about 3 seconds, clearly different from a normal notification.
     try { navigator.vibrate?.([500, 200, 500, 200, 500]); } catch { /* not supported */ }
     const master = ctx.createGain();

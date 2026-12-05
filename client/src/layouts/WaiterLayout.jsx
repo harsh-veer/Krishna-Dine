@@ -3,6 +3,7 @@ import { LogOut, Plus, Wifi, WifiOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
 import StaffRatings from '../components/StaffRatings';
+import OrderAlerts from '../components/OrderAlerts';
 
 export default function WaiterLayout({ connected, children }) {
   const { user, logout } = useAuth();
@@ -21,6 +22,7 @@ export default function WaiterLayout({ connected, children }) {
                 {connected ? 'Live' : 'Reconnecting'}
               </span>
             )}
+            <OrderAlerts />
             <StaffRatings orderLink={(id) => `/waiter/orders/${id}`} />
             <Link to="/waiter/orders/new" className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gold-400 px-3 text-sm font-extrabold text-brand-950 hover:bg-gold-500" data-testid="waiter-new-order">
               <Plus className="h-4 w-4" /> New order

@@ -1,62 +1,151 @@
 'use strict';
 const webpush = require('web-push');
 const { Settings, PushSubscription } = require('../models');
+const env = require('../config/env');
 
+const ROLES = ['admin', 'kitchen', 'waiter'];
 let ready = null;
 
-/** VAPID keys are generated once and kept in the database, so no extra server setup is needed. */
+/**
+ * VAPID subject. Apple's push service (iPhone/iPad) rejects pushes signed with a fake address
+ * such as "mailto:x@something.local" (403 BadJwtToken), so we use a real https URL.
+ */
+function vapidSubject() {
+  if (process.env.VAPID_SUBJECT) return process.env.VAPID_SUBJECT;
+  const site = [env.publicMenuUrl, ...(env.corsOrigins || [])].find((u) => /^https:\/\//.test(u || ''));
+  return site || 'https://krishna-dine.vercel.app';
+}
+
+/**
+ * VAPID keys: taken from VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY when set, otherwise generated once
+ * and kept in the database, so no extra server setup is needed.
+ */
 async function init() {
   if (ready) return ready;
   ready = (async () => {
-    let s = await Settings.findOne({ key: 'restaurant' }).select('+vapidPrivateKey');
-    if (!s) s = await Settings.get().then(() => Settings.findOne({ key: 'restaurant' }).select('+vapidPrivateKey'));
-    if (!s.vapidPublicKey || !s.vapidPrivateKey) {
-      const keys = webpush.generateVAPIDKeys();
-      await Settings.updateOne({ key: 'restaurant', $or: [{ vapidPublicKey: '' }, { vapidPrivateKey: '' }] }, { $set: { vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey } });
-      s = await Settings.findOne({ key: 'restaurant' }).select('+vapidPrivateKey');
+    let pub = process.env.VAPID_PUBLIC_KEY;
+    let priv = process.env.VAPID_PRIVATE_KEY;
+    if (!pub || !priv) {
+      await Settings.get();
+      let s = await Settings.findOne({ key: 'restaurant' }).select('+vapidPrivateKey');
+      if (!s.vapidPublicKey || !s.vapidPrivateKey) {
+        const keys = webpush.generateVAPIDKeys();
+        await Settings.updateOne(
+          { key: 'restaurant', $or: [{ vapidPublicKey: '' }, { vapidPrivateKey: '' }] },
+          { $set: { vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey } }
+        );
+        s = await Settings.findOne({ key: 'restaurant' }).select('+vapidPrivateKey');
+      }
+      pub = s.vapidPublicKey;
+      priv = s.vapidPrivateKey;
     }
-    webpush.setVapidDetails('mailto:admin@krishna-dine.local', s.vapidPublicKey, s.vapidPrivateKey);
-    return s.vapidPublicKey;
-  })().catch((err) => { ready = null; throw err; });
+    webpush.setVapidDetails(vapidSubject(), pub, priv);
+    return pub;
+  })().catch((err) => {
+    ready = null;
+    throw err;
+  });
   return ready;
 }
 
 const publicKey = () => init();
 
-async function subscribe(user, sub) {
+async function subscribe(user, sub, { device = '' } = {}) {
+  const key = await init();
   await PushSubscription.findOneAndUpdate(
     { endpoint: sub.endpoint },
-    { endpoint: sub.endpoint, keys: sub.keys, user: user._id, role: user.role },
-    { upsert: true, new: true }
+    {
+      endpoint: sub.endpoint,
+      keys: sub.keys,
+      user: user._id,
+      role: ROLES.includes(user.role) ? user.role : 'admin',
+      device: String(device || '').slice(0, 200),
+      vapidKey: key,
+      failures: 0,
+      lastError: '',
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 }
 
 const unsubscribe = (endpoint) => PushSubscription.deleteOne({ endpoint });
 
-async function sendToStaff(payload, { roles = ['admin', 'kitchen'] } = {}) {
+/**
+ * The browser replaced its subscription on its own (expiry, key rotation). The service worker
+ * cannot sign in, so it proves ownership with the old endpoint, which is a long secret URL.
+ */
+async function renew(oldEndpoint, sub) {
+  const old = await PushSubscription.findOne({ endpoint: oldEndpoint });
+  if (!old) return false;
+  await PushSubscription.deleteOne({ endpoint: sub.endpoint, _id: { $ne: old._id } });
+  old.endpoint = sub.endpoint;
+  old.keys = sub.keys;
+  old.failures = 0;
+  old.lastError = '';
+  await old.save();
+  return true;
+}
+
+/** Where tapping the notification should take each role. */
+function urlFor(role, payload) {
+  if (payload.urls && payload.urls[role]) return payload.urls[role];
+  return payload.url || (role === 'waiter' ? '/waiter' : role === 'kitchen' ? '/kitchen' : '/admin/orders');
+}
+
+/** Sends to one subscription and records the outcome. Gone/invalid subscriptions are removed. */
+async function sendOne(s, payload) {
+  const body = JSON.stringify({ ...payload, urls: undefined, url: urlFor(s.role, payload), role: s.role });
+  try {
+    // urgency "high" lets Android wake the phone from Doze straight away; TTL keeps a missed
+    // alert for 10 minutes if the phone is briefly offline (older ones are no use to the kitchen).
+    await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, { TTL: 600, urgency: 'high' });
+    await PushSubscription.updateOne({ _id: s._id }, { $set: { lastSuccessAt: new Date(), failures: 0, lastError: '' } }).catch(() => {});
+    return { ok: true };
+  } catch (err) {
+    const code = err.statusCode || 0;
+    const msg = `${code || 'network'} ${String(err.body || err.message || '').slice(0, 160)}`.trim();
+    // 404/410: subscription gone. 403/400 BadJwtToken/VapidPkHashMismatch: made with an old key.
+    if (code === 404 || code === 410 || code === 403 || (code === 400 && /vapid|jwt/i.test(msg))) {
+      await PushSubscription.deleteOne({ _id: s._id }).catch(() => {});
+    } else {
+      await PushSubscription.updateOne({ _id: s._id }, { $set: { lastError: msg }, $inc: { failures: 1 } }).catch(() => {});
+    }
+    return { ok: false, statusCode: code, error: msg };
+  }
+}
+
+async function sendToStaff(payload, { roles = ROLES, filter = {} } = {}) {
   await init();
-  const subs = await PushSubscription.find({ role: { $in: roles } });
-  const body = JSON.stringify(payload);
-  await Promise.all(
-    subs.map(async (s) => {
-      try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, { TTL: 3600, urgency: 'high' });
-      } catch (err) {
-        if (err.statusCode === 404 || err.statusCode === 410) await PushSubscription.deleteOne({ _id: s._id });
-      }
-    })
-  );
+  const subs = await PushSubscription.find({ role: { $in: roles }, ...filter });
+  const results = await Promise.all(subs.map((s) => sendOne(s, payload)));
+  return { devices: subs.length, sent: results.filter((r) => r.ok).length, errors: results.filter((r) => !r.ok) };
 }
 
 /** Fire and forget: a push failure must never break order placement. */
 function notifyNewOrder(order) {
   const count = order.items.reduce((n, i) => n + i.quantity, 0);
+  const id = order._id.toString();
   sendToStaff({
-    title: `New order · Table ${order.tableNumber}`,
-    body: `${count} item${count === 1 ? '' : 's'} · ${order.customerName || 'Guest'}`,
-    tag: `order-${order._id}`,
-    url: '/kitchen',
-  }).catch(() => {});
+    type: 'new-order',
+    title: `🔔 New order · Table ${order.tableNumber}`,
+    body: `${count} item${count === 1 ? '' : 's'} · ${order.customerName || 'Guest'}${order.orderNumber ? ` · #${order.orderNumber}` : ''}`,
+    tag: `order-${id}`,
+    orderId: id,
+    urls: { admin: `/admin/orders/${id}`, kitchen: '/kitchen', waiter: `/waiter/orders/${id}` },
+  }).catch((err) => console.warn('[push] new-order alert failed:', err.message));
 }
 
-module.exports = { publicKey, subscribe, unsubscribe, sendToStaff, notifyNewOrder };
+async function status(user, endpoint) {
+  const counts = await PushSubscription.aggregate([{ $group: { _id: '$role', n: { $sum: 1 } } }]);
+  const byRole = Object.fromEntries(ROLES.map((r) => [r, 0]));
+  counts.forEach((c) => { byRole[c._id] = c.n; });
+  const mine = endpoint ? await PushSubscription.findOne({ endpoint }).lean() : null;
+  return {
+    byRole,
+    thisDevice: mine
+      ? { registered: true, role: mine.role, lastSuccessAt: mine.lastSuccessAt || null, lastError: mine.lastError || '', failures: mine.failures || 0 }
+      : { registered: false },
+  };
+}
+
+module.exports = { ROLES, publicKey, subscribe, unsubscribe, renew, sendToStaff, sendOne, notifyNewOrder, status, vapidSubject };

@@ -100,5 +100,6 @@ export const pushApi = {
   key: () => unwrap(api.get('/push/key')),
   subscribe: (sub) => unwrap(api.post('/push/subscribe', sub)),
   unsubscribe: (endpoint) => unwrap(api.post('/push/unsubscribe', { endpoint })),
-  test: () => unwrap(api.post('/push/test')),
+  test: (endpoint) => unwrap(api.post('/push/test', { endpoint })),
+  status: (endpoint) => unwrap(api.post('/push/status', { endpoint })),
 };

@@ -61,10 +61,12 @@ router.use('/tables', tableRouter);
 
 // ---- Menu & categories (read is public; writes are admin; kitchen may toggle availability)
 router.get('/menu', publicLimiter, optionalAuth, validate({ query: v.menu.listQuery }), a(menu.listMenu));
-router.get('/push/key', authenticate, STAFF, a(push.key));
-router.post('/push/subscribe', authenticate, STAFF, a(push.subscribe));
-router.post('/push/unsubscribe', authenticate, STAFF, a(push.unsubscribe));
-router.post('/push/test', authenticate, STAFF, a(push.test));
+router.get('/push/key', authenticate, ALL_STAFF, a(push.key));
+router.post('/push/subscribe', authenticate, ALL_STAFF, a(push.subscribe));
+router.post('/push/unsubscribe', authenticate, ALL_STAFF, a(push.unsubscribe));
+router.post('/push/status', authenticate, ALL_STAFF, a(push.status));
+router.post('/push/test', authenticate, ALL_STAFF, a(push.test));
+router.post('/push/renew', publicLimiter, a(push.renew));
 router.post('/menu', authenticate, ADMIN, validate({ body: v.menu.create }), a(menu.createItem));
 router.put('/menu/:id', authenticate, ADMIN, validate({ params: v.idParams, body: v.menu.update }), a(menu.updateItem));
 router.patch('/menu/:id/availability', authenticate, STAFF, validate({ params: v.idParams, body: v.menu.availability }), a(menu.setAvailability));

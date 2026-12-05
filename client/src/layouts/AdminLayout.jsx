@@ -4,6 +4,7 @@ import { BarChart3, ChefHat, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
 import StaffRatings from '../components/StaffRatings';
+import OrderAlerts from '../components/OrderAlerts';
 
 const NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -93,6 +94,9 @@ export default function AdminLayout() {
         <Outlet />
       </main>
       <StaffRatings tone="floating" orderLink={(id) => `/admin/orders/${id}`} allLink="/admin/ratings" />
+      <div className="no-print fixed bottom-[4.5rem] right-4 z-40">
+        <OrderAlerts tone="light" />
+      </div>
     </div>
   );
 }

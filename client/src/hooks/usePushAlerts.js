@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pushApi } from '../services/endpoints';
 
-const supported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export const pushSupported = () =>
+  typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+export const isIOS = () => typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+export const isStandalone = () =>
+  typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true);
 
 function urlBase64ToUint8Array(b64) {
   const pad = '='.repeat((4 - (b64.length % 4)) % 4);
@@ -9,37 +14,96 @@ function urlBase64ToUint8Array(b64) {
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
 }
 
-/** Background order alerts via Web Push: they arrive even when the screen is off or another app is open. */
-export function usePushAlerts() {
-  const [state, setState] = useState(supported() ? (Notification.permission === 'denied' ? 'denied' : 'off') : 'unsupported');
-  const [busy, setBusy] = useState(false);
+const toB64Url = (buf) => {
+  if (!buf) return '';
+  const s = btoa(String.fromCharCode(...new Uint8Array(buf)));
+  return s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
 
-  useEffect(() => {
-    if (!supported() || Notification.permission !== 'granted') return;
-    navigator.serviceWorker.ready
-      .then((reg) => reg.pushManager.getSubscription())
-      .then(async (sub) => {
-        if (!sub) return;
-        setState('on');
-        try { await pushApi.subscribe(sub.toJSON()); } catch { /* retried next visit */ }
-      })
-      .catch(() => {});
+const swReady = () =>
+  Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('The app is still loading. Try again in a few seconds.')), 10000)),
+  ]);
+
+/**
+ * Makes sure this device has a live push subscription that the server knows about.
+ * Re-creates it when it is missing, expired, or was made with an older server key.
+ */
+async function ensureSubscription() {
+  const reg = await swReady();
+  const { publicKey } = await pushApi.key();
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && sub.options?.applicationServerKey && toB64Url(sub.options.applicationServerKey) !== publicKey) {
+    await sub.unsubscribe().catch(() => {});
+    sub = null;
+  }
+  if (sub && sub.expirationTime && sub.expirationTime < Date.now() + 60_000) {
+    await sub.unsubscribe().catch(() => {});
+    sub = null;
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+  await pushApi.subscribe({ ...sub.toJSON(), device: navigator.userAgent });
+  return sub;
+}
+
+/**
+ * Background order alerts via Web Push: they arrive even when the screen is off or another app is open.
+ * state: unsupported | ios-install | denied | off | on
+ */
+export function usePushAlerts() {
+  const initial = () => {
+    if (!pushSupported()) return isIOS() && !isStandalone() ? 'ios-install' : 'unsupported';
+    return Notification.permission === 'denied' ? 'denied' : 'off';
+  };
+  const [state, setState] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [endpoint, setEndpoint] = useState('');
+
+  // Every time a staff screen opens (and when it comes back to the front), re-check and repair the
+  // subscription silently. Permission is already granted, so no tap is needed.
+  const sync = useCallback(async () => {
+    if (!pushSupported()) return;
+    if (Notification.permission !== 'granted') {
+      setState(Notification.permission === 'denied' ? 'denied' : 'off');
+      return;
+    }
+    try {
+      const sub = await ensureSubscription();
+      setEndpoint(sub.endpoint);
+      setState('on');
+      setError('');
+    } catch (e) {
+      setState('off');
+      setError(e?.message || 'Could not register this phone for alerts');
+    }
   }, []);
 
+  useEffect(() => {
+    sync();
+    const onVis = () => document.visibilityState === 'visible' && sync();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [sync]);
+
   const enable = useCallback(async () => {
-    if (!supported()) return false;
+    if (!pushSupported()) return false;
     setBusy(true);
+    setError('');
     try {
       const perm = await Notification.requestPermission();
-      if (perm !== 'granted') { setState(perm === 'denied' ? 'denied' : 'off'); return false; }
-      const reg = await navigator.serviceWorker.ready;
-      const { publicKey } = await pushApi.key();
-      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) }));
-      await pushApi.subscribe(sub.toJSON());
+      if (perm !== 'granted') {
+        setState(perm === 'denied' ? 'denied' : 'off');
+        return false;
+      }
+      const sub = await ensureSubscription();
+      setEndpoint(sub.endpoint);
       setState('on');
       return true;
-    } catch {
+    } catch (e) {
       setState('off');
+      setError(e?.message || 'Could not turn on alerts');
       return false;
     } finally {
       setBusy(false);
@@ -47,11 +111,18 @@ export function usePushAlerts() {
   }, []);
 
   const disable = useCallback(async () => {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await swReady();
     const sub = await reg.pushManager.getSubscription();
-    if (sub) { await pushApi.unsubscribe(sub.endpoint).catch(() => {}); await sub.unsubscribe(); }
+    if (sub) {
+      await pushApi.unsubscribe(sub.endpoint).catch(() => {});
+      await sub.unsubscribe();
+    }
+    setEndpoint('');
     setState('off');
   }, []);
 
-  return { state, busy, enable, disable, test: () => pushApi.test() };
+  const test = useCallback(() => pushApi.test(endpoint || undefined), [endpoint]);
+  const status = useCallback(() => pushApi.status(endpoint || undefined), [endpoint]);
+
+  return { state, busy, error, endpoint, enable, disable, test, status, sync };
 }

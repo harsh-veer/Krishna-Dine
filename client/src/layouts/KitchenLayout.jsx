@@ -3,6 +3,7 @@ import { LayoutDashboard, LogOut, Wifi, WifiOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
 import StaffRatings from '../components/StaffRatings';
+import OrderAlerts from '../components/OrderAlerts';
 
 export default function KitchenLayout({ connected, actions, children }) {
   const { user, logout } = useAuth();
@@ -15,6 +16,8 @@ export default function KitchenLayout({ connected, actions, children }) {
             <span className="hidden rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-gold-400 sm:inline">Kitchen display</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {/* The kitchen page rings for new orders itself; this adds the setup/test sheet and background alerts. */}
+            <OrderAlerts listen={false} />
             <StaffRatings />
             {actions}
             <span
