@@ -28,14 +28,23 @@ function wavUrl(seconds, rate, sampleAt) {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 
-// Siren: 8 alternating high/low beeps over about 3 seconds (same pattern as the in-app chime).
-const sirenSample = (t) => {
-  const k = Math.floor(t / 0.38);
-  const local = t - k * 0.38;
-  if (k > 7 || local > 0.32) return 0;
-  const f = k % 2 === 0 ? 960 : 720;
-  const env = Math.min(1, local / 0.01, (0.32 - local) / 0.01);
-  return 0.85 * env * (Math.sin(2 * Math.PI * f * t) > 0 ? 1 : -1);
+/**
+ * New-order tune: a short, bright "ding-ding-ding-ding" (rising C-E-G-C bell notes), played twice.
+ * Original tune made here from plain sine tones; the Android staff app uses the same notes.
+ */
+export const CHIME_NOTES = [1046.5, 1318.5, 1568, 2093];
+export const CHIME_STEP = 0.13; // seconds between notes
+export const CHIME_REPEAT_AT = [0, 1.0]; // the arpeggio plays twice per ring
+const bell = (tau, f) => {
+  if (tau < 0) return 0;
+  const env = Math.min(1, tau / 0.005) * Math.exp(-tau / 0.28);
+  const w = 2 * Math.PI * f * tau;
+  return env * (Math.sin(w) + 0.35 * Math.sin(2 * w) + 0.12 * Math.sin(3 * w));
+};
+const chimeSample = (t) => {
+  let x = 0;
+  CHIME_REPEAT_AT.forEach((start) => CHIME_NOTES.forEach((f, i) => { x += bell(t - start - i * CHIME_STEP, f); }));
+  return 0.4 * x; // peak about 0.94, loud without clipping
 };
 // Keep-alive: a very quiet 50 Hz hum (about -60 dB), not audible on a phone speaker but counted as playing.
 const humSample = (t) => 0.001 * Math.sin(2 * Math.PI * 50 * t);
@@ -47,13 +56,13 @@ const emit = () => listeners.forEach((fn) => fn(keepAlive.isOn()));
 
 function sirenEl() {
   if (!siren && typeof Audio !== 'undefined') {
-    siren = new Audio(wavUrl(3.1, 22050, sirenSample));
+    siren = new Audio(wavUrl(2.1, 22050, chimeSample));
     siren.preload = 'auto';
   }
   return siren;
 }
 
-/** Plays the alarm tone once (about 3 s). Rejects if the browser blocks it. */
+/** Plays the new-order tune once (about 2 s). Rejects if the browser blocks it. */
 export function ringAlarm() {
   const el = sirenEl();
   if (!el) return Promise.reject(new Error('no audio'));

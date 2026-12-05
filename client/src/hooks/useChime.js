@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ringAlarm } from '../services/alarmAudio';
+import { ringAlarm, CHIME_NOTES, CHIME_STEP, CHIME_REPEAT_AT } from '../services/alarmAudio';
 import { appRingsForOrders } from '../services/nativeApp';
 
 /**
@@ -51,24 +51,25 @@ export function useChime() {
   const playTones = useCallback(() => {
     const ctx = ensureCtx();
     if (!ctx || ctx.state !== 'running') return;
-    // Siren-style alarm: alternating high/low tones for about 3 seconds, clearly different from a normal notification.
+    // Same short bright tune as the alarm-tone player (services/alarmAudio.js): C-E-G-C bells, twice.
     const master = ctx.createGain();
-    master.gain.value = 0.7;
+    master.gain.value = 0.55;
     master.connect(ctx.destination);
-    for (let i = 0; i < 8; i += 1) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.value = i % 2 === 0 ? 960 : 720;
-      const t = ctx.currentTime + i * 0.38;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.6, t + 0.02);
-      gain.gain.setValueAtTime(0.6, t + 0.32);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.37);
-      osc.connect(gain).connect(master);
-      osc.start(t);
-      osc.stop(t + 0.4);
-    }
+    CHIME_REPEAT_AT.forEach((start) => CHIME_NOTES.forEach((f, i) => {
+      const t = ctx.currentTime + start + i * CHIME_STEP;
+      [[1, 0.5], [2, 0.18], [3, 0.06]].forEach(([mult, level]) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f * mult;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(level, t + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+        osc.connect(gain).connect(master);
+        osc.start(t);
+        osc.stop(t + 1.25);
+      });
+    }));
   }, [ensureCtx]);
 
   const lastPlayed = useRef(0);
