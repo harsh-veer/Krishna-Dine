@@ -364,6 +364,8 @@ No setup is needed on the server: VAPID keys are generated once and kept in Mong
 vars: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (set both, e.g. from `npx web-push generate-vapid-keys`)
 and `VAPID_SUBJECT` (defaults to the https site address from `PUBLIC_MENU_URL`/`CORS_ORIGINS`).
 Changing the keys makes every phone re-register automatically the next time a panel is opened.
+If "Turn on" shows "Background alerts are not set up on the server: …", read the Render logs for
+`[push] setup failed`, or set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on Render and redeploy.
 
 Check: `node --test server/tests/push.unit.test.js` (no database) and `e2e/push-alerts.cjs`
 (mock API, see the file header).

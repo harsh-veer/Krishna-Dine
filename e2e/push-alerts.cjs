@@ -16,6 +16,7 @@ const users = {
 };
 const registered = [];
 const tests = [];
+let keyBroken = false;
 
 const server = http.createServer((req, res) => {
   let body = '';
@@ -27,7 +28,10 @@ const server = http.createServer((req, res) => {
     let data = [];
     if (p === '/auth/login') { const r = json.email.split('@')[0]; data = { token: r, user: users[r], mustChangePassword: false }; }
     else if (p === '/auth/me') data = { user: users[role], mustChangePassword: false };
-    else if (p === '/push/key') data = { publicKey: VAPID };
+    else if (p === '/push/key' && keyBroken) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ success: false, error: { message: 'Background alerts are not set up on the server: test', code: 'PUSH_NOT_READY' } }));
+    } else if (p === '/push/key') data = { publicKey: VAPID };
     else if (p === '/push/subscribe') { registered.push({ role, endpoint: json.endpoint }); data = { subscribed: true }; }
     else if (p === '/push/status') data = { byRole: { admin: registered.filter((r) => r.role === 'admin').length, kitchen: registered.filter((r) => r.role === 'kitchen').length, waiter: registered.filter((r) => r.role === 'waiter').length }, thisDevice: { registered: true } };
     else if (p === '/push/test') { tests.push({ role, endpoint: json.endpoint }); data = { devices: 1, sent: 1, errors: [] }; }
@@ -65,6 +69,7 @@ async function run(browser, role, startUrl) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  keyBroken = role === 'admin'; // first run: the server's alert setup is broken
   await page.goto('http://localhost:5173/login');
   await page.fill('#email', `${role}@kd.local`); await page.fill('#password', 'whatever123');
   await page.click('button[type=submit]');
@@ -78,7 +83,16 @@ async function run(browser, role, startUrl) {
   ok(await page.getByTestId('alerts-banner').isVisible(), 'Banner asks to turn on order alerts');
   await page.screenshot({ path: `${SHOTS}/alerts-${role}-1-off.png` });
 
-  await page.getByTestId('alerts-banner').locator('button').first().click();
+  if (role === 'admin') {
+    // A server-side failure is explained on the phone instead of "status code 500".
+    await page.getByTestId('alerts-banner').locator('button').first().click();
+    await page.getByTestId('push-error').waitFor({ timeout: 10000 });
+    ok(/not set up on the server/.test(await page.getByTestId('push-error').textContent()), 'Server setup error is shown in plain words');
+    await page.screenshot({ path: `${SHOTS}/alerts-admin-error.png` });
+    keyBroken = false;
+    await page.getByTestId('push-enable').click();
+    await page.keyboard.press('Escape');
+  } else await page.getByTestId('alerts-banner').locator('button').first().click();
   await page.locator('[data-testid=alerts-button][data-state=on]').waitFor({ timeout: 15000 }).catch(async (e) => { console.log('push state:', await page.getByTestId('alerts-button').getAttribute('data-push'), await page.getByTestId('alerts-button').getAttribute('data-error'), await page.locator('.bg-red-50').allTextContents()); await page.screenshot({ path: SHOTS + '/fail.png' }); throw e; });
   ok(registered.some((r) => r.role === role), `This phone is registered for background alerts as ${role}`);
   ok(!(await page.getByTestId('alerts-banner').isVisible()), 'Banner disappears once alerts are on');

@@ -1,7 +1,8 @@
 'use strict';
 const webpush = require('web-push');
 const { Settings, PushSubscription } = require('../models');
-const env = require('../config/env');
+const { env } = require('../config/env');
+const ApiError = require('../utils/ApiError');
 
 const ROLES = ['admin', 'kitchen', 'waiter'];
 let ready = null;
@@ -27,23 +28,28 @@ async function init() {
     let priv = process.env.VAPID_PRIVATE_KEY;
     if (!pub || !priv) {
       await Settings.get();
-      let s = await Settings.findOne({ key: 'restaurant' }).select('+vapidPrivateKey');
+      let s = await Settings.findOne({ key: 'restaurant' }).select('+vapidPrivateKey').lean();
       if (!s.vapidPublicKey || !s.vapidPrivateKey) {
+        // The settings record was created before alerts existed, so these fields can be missing
+        // (not just empty). `$in: ['', null]` matches both; matching only '' left the keys unset.
         const keys = webpush.generateVAPIDKeys();
         await Settings.updateOne(
-          { key: 'restaurant', $or: [{ vapidPublicKey: '' }, { vapidPrivateKey: '' }] },
+          { key: 'restaurant', $or: [{ vapidPublicKey: { $in: ['', null] } }, { vapidPrivateKey: { $in: ['', null] } }] },
           { $set: { vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey } }
         );
-        s = await Settings.findOne({ key: 'restaurant' }).select('+vapidPrivateKey');
+        s = await Settings.findOne({ key: 'restaurant' }).select('+vapidPrivateKey').lean();
       }
-      pub = s.vapidPublicKey;
-      priv = s.vapidPrivateKey;
+      pub = s && s.vapidPublicKey;
+      priv = s && s.vapidPrivateKey;
+      if (!pub || !priv) throw new Error('VAPID keys could not be saved in the settings record');
     }
     webpush.setVapidDetails(vapidSubject(), pub, priv);
     return pub;
   })().catch((err) => {
     ready = null;
-    throw err;
+    console.error('[push] setup failed:', err);
+    // A clear message for the phone instead of a bare 500.
+    throw new ApiError(503, `Background alerts are not set up on the server: ${err.message}`, 'PUSH_NOT_READY');
   });
   return ready;
 }

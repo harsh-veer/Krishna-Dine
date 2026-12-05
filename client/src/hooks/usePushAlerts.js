@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pushApi } from '../services/endpoints';
+import { errorMessage } from '../services/api';
 
 export const pushSupported = () =>
   typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -30,6 +31,14 @@ const swReady = () =>
  * Makes sure this device has a live push subscription that the server knows about.
  * Re-creates it when it is missing, expired, or was made with an older server key.
  */
+/** Server replies carry a readable message; browser push errors get plain words. */
+const explain = (e, fallback) => {
+  if (e?.response) return errorMessage(e, fallback);
+  if (e?.name === 'NotAllowedError') return 'This browser blocked notifications for the site. Allow them in the site settings.';
+  if (e?.name === 'AbortError') return 'The phone\'s push service is not reachable. Check the internet connection and that Chrome / Google Play services are up to date.';
+  return e?.message || fallback;
+};
+
 async function ensureSubscription() {
   const reg = await swReady();
   const { publicKey } = await pushApi.key();
@@ -76,7 +85,7 @@ export function usePushAlerts() {
       setError('');
     } catch (e) {
       setState('off');
-      setError(e?.message || 'Could not register this phone for alerts');
+      setError(explain(e, 'Could not register this phone for alerts'));
     }
   }, []);
 
@@ -103,7 +112,7 @@ export function usePushAlerts() {
       return true;
     } catch (e) {
       setState('off');
-      setError(e?.message || 'Could not turn on alerts');
+      setError(explain(e, 'Could not turn on alerts'));
       return false;
     } finally {
       setBusy(false);

@@ -31,7 +31,7 @@ function errorHandler(err, req, res, _next) {
     status = 400; message = 'Malformed JSON body'; code = 'BAD_JSON';
   } else if (err && err.type === 'entity.too.large') {
     status = 413; message = 'Request body too large'; code = 'TOO_LARGE';
-  } else if (status >= 500) {
+  } else if (status >= 500 && !(err instanceof ApiError)) {
     code = 'SERVER_ERROR';
     message = 'Something went wrong. Please try again.';
   }

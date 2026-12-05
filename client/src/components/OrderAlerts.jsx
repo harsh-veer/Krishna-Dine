@@ -134,6 +134,7 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
     if (push.state === 'off') {
       const ok = await push.enable();
       if (ok) toast.success('Order alerts are on for this phone');
+      else setOpen(true); // show why it failed
     } else if (push.state !== 'on') {
       setOpen(true);
     }
@@ -220,7 +221,7 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
             {push.state === 'off' && <Button size="sm" icon={BellRing} loading={push.busy} onClick={push.enable} data-testid="push-enable">Turn on</Button>}
             {pushOk && <Button size="sm" variant="secondary" onClick={push.disable}>Turn off</Button>}
           </Row>
-          {push.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{push.error}</p>}
+          {push.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800" data-testid="push-error">{push.error}</p>}
 
           {wake.supported && (
             <Row ok={wake.on} title="Keep screen on" detail="Useful for the kitchen tablet: the screen never sleeps while this panel is open, so the ringing always plays.">
