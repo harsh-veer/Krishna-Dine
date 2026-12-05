@@ -13,6 +13,7 @@ export const publicApi = {
   selectTable: (tableId) => unwrap(api.post('/public/select-table', { tableId }, { skipAuth: true })),
   settings: () => unwrap(api.get('/public/settings', { skipAuth: true })),
   bill: (token) => unwrap(api.get(`/public/bills/${encodeURIComponent(token)}`, { skipAuth: true })),
+  billFeedback: (token, body) => unwrap(api.post(`/public/bills/${encodeURIComponent(token)}/feedback`, body, { skipAuth: true })),
   menu: () => unwrap(api.get('/menu', { skipAuth: true })),
   placeOrder: (body) => unwrap(api.post('/orders', body, { skipAuth: true })),
   feedback: (id, token, body) => unwrap(api.post(`/orders/${id}/feedback`, body, { headers: { 'X-Order-Token': token }, skipAuth: true })),
@@ -53,6 +54,7 @@ export const tableApi = {
 export const orderApi = {
   list: (params) => api.get('/orders', { params }).then((r) => r.data),
   get: (id) => unwrap(api.get(`/orders/${id}`)),
+  ratingsToday: () => unwrap(api.get('/orders/ratings/today')),
   byTable: (tableId, params) => unwrap(api.get(`/orders/table/${tableId}`, { params })),
   setStatus: (id, status, reason) => unwrap(api.patch(`/orders/${id}/status`, { status, reason })),
   bill: (id) => unwrap(api.get(`/orders/${id}/bill`)),

@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { BarChart3, ChefHat, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, QrCode, ReceiptText, Settings, UtensilsCrossed, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
+import StaffRatings from '../components/StaffRatings';
 
 const NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -90,6 +91,7 @@ export default function AdminLayout() {
       <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
         <Outlet />
       </main>
+      <StaffRatings tone="floating" orderLink={(id) => `/admin/orders/${id}`} />
     </div>
   );
 }

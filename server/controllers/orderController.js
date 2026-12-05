@@ -3,6 +3,7 @@ const { Order, Table } = require('../models');
 const ApiError = require('../utils/ApiError');
 const orderService = require('../services/orderService');
 const billing = require('../services/billingService');
+const ratings = require('../services/ratingService');
 const { toStaffOrder, toPublicOrder } = require('../services/orderSerializer');
 const { verifyTrackingToken } = require('../services/trackingService');
 const { dayRange, startOfLocalDay, addDays } = require('../utils/dates');
@@ -64,22 +65,17 @@ exports.get = async (req, res) => {
   return res.json({ success: true, data: toPublicOrder(order) });
 };
 
-/** Customer rates the meal once the order is served. Needs the tracking token from checkout. */
+/** Customer rates the food once it is served or the bill is ready. Needs the tracking token from checkout. */
 exports.feedback = async (req, res) => {
   const token = req.get('x-order-token') || req.query.token;
   if (!token || !verifyTrackingToken(req.params.id, token)) throw ApiError.unauthorized('You can only rate your own orders');
-  const order = await Order.findOneAndUpdate(
-    { _id: req.params.id, orderStatus: 'served', 'feedback.rating': { $exists: false } },
-    { $set: { feedback: { rating: req.body.rating, comment: req.body.comment || '', at: new Date() } } },
-    { new: true }
-  );
-  if (!order) {
-    const existing = await Order.findById(req.params.id).select('orderStatus feedback');
-    if (!existing) throw ApiError.notFound('Order not found');
-    if (existing.feedback && existing.feedback.rating) throw ApiError.conflict('Thank you, feedback was already received for this order');
-    throw ApiError.conflict('You can rate the order once it has been served');
-  }
+  const order = await ratings.submitRating({ _id: req.params.id }, req.body);
   res.json({ success: true, data: toPublicOrder(order) });
+};
+
+/** Today's customer food ratings for the kitchen, waiter and admin screens. */
+exports.ratingsToday = async (_req, res) => {
+  res.json({ success: true, data: await ratings.todaysRatings() });
 };
 
 /** Admin places an order on behalf of a table (walk-in, phone or a customer who cannot scan). */

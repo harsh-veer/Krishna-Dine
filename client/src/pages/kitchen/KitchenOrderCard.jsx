@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Ban, ChefHat, CircleCheck, Clock, ConciergeBell, HandPlatter, MessageSquareText, ThumbsUp, User } from 'lucide-react';
 import { Button } from '../../components/ui';
 import StatusBadge from '../../components/StatusBadge';
+import { OrderRatingBadge } from '../../components/StaffRatings';
 import { elapsed, formatTime, minutesSince } from '../../utils/format';
 
 const NEXT = {
@@ -87,6 +88,8 @@ function KitchenOrderCard({ order, now, isNew, busy, onAdvance, onCancel }) {
           </div>
         </div>
       )}
+
+      <OrderRatingBadge feedback={order.feedback} className="mx-4 mb-4" />
 
       {order.orderStatus === 'cancelled' && order.cancellationReason && (
         <div className="mx-4 mb-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">Cancelled: {order.cancellationReason}</div>

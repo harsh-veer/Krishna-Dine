@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CircleCheck, CircleX, Plus, RefreshCw, Star, Wifi, WifiOff } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { ArrowLeft, CircleCheck, CircleX, Plus, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import LanguageToggle from '../../components/LanguageToggle';
 import { publicApi } from '../../services/endpoints';
@@ -11,6 +10,7 @@ import { myOrders } from './myOrders';
 import Logo from '../../components/Logo';
 import OrderProgress from '../../components/OrderProgress';
 import DiscountGame from '../../components/DiscountGame';
+import FoodRatingCard from '../../components/FoodRatingCard';
 import StatusBadge from '../../components/StatusBadge';
 import VegMark from '../../components/VegMark';
 import { Button, EmptyState, FullPageSpinner } from '../../components/ui';
@@ -85,6 +85,9 @@ export default function OrderStatusPage() {
   }
 
   const cancelled = order.orderStatus === 'cancelled';
+  // Rating opens once the food is served or the bill is ready; it moves to the top when the bill arrives.
+  const rateable = !cancelled && (order.orderStatus === 'served' || order.billReady);
+  const rate = async (body) => apply(await publicApi.feedback(order.id, token, body));
   const menuLink = entry?.tableToken ? `/menu/${entry.tableToken}` : null;
   const others = myOrders.all().filter((o) => o.tableToken === entry?.tableToken && o.id !== orderId).slice(0, 5);
 
@@ -114,6 +117,8 @@ export default function OrderStatusPage() {
             </div>
           </div>
         )}
+
+        {rateable && order.billReady && !order.feedback && <FoodRatingCard className="mb-4" highlight submit={rate} />}
 
         {!cancelled && <DiscountGame order={order} token={token} onOrderChanged={refresh} />}
 
@@ -170,7 +175,8 @@ export default function OrderStatusPage() {
           </div>
         </div>
 
-        {order.orderStatus === 'served' && <FeedbackCard order={order} token={token} onSaved={apply} />}
+
+        {rateable && (order.feedback || !order.billReady) && <FoodRatingCard given={order.feedback} submit={rate} />}
 
         {menuLink && (
           <Link to={menuLink} className="mt-4 block">
@@ -192,60 +198,6 @@ export default function OrderStatusPage() {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-function FeedbackCard({ order, token, onSaved }) {
-  const { t } = useI18n();
-  const [rating, setRating] = useState(0);
-  const [comment, setComment] = useState('');
-  const [busy, setBusy] = useState(false);
-  const given = order.feedback;
-
-  const send = async () => {
-    if (!rating) return;
-    setBusy(true);
-    try {
-      onSaved(await publicApi.feedback(order.id, token, { rating, comment: comment.trim() }));
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const Stars = ({ value, onPick }) => (
-    <div className="flex justify-center gap-1.5">
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button key={n} type="button" disabled={!onPick} onClick={() => onPick?.(n)} aria-label={`${n}`} className="p-1 disabled:cursor-default" data-testid={`star-${n}`}>
-          <Star className={`h-9 w-9 transition ${n <= value ? 'fill-gold-400 text-gold-400' : 'text-cream-300'}`} />
-        </button>
-      ))}
-    </div>
-  );
-
-  if (given) {
-    return (
-      <div className="card mt-4 p-5 text-center" data-testid="feedback-done">
-        <h2 className="font-bold">{t('fb.thanks')}</h2>
-        <p className="mb-2 mt-1 text-xs text-brand-900/50">{t('fb.yourRating')}</p>
-        <Stars value={given.rating} />
-        {given.comment && <p className="mt-3 text-sm text-brand-900/70">“{given.comment}”</p>}
-      </div>
-    );
-  }
-  return (
-    <div className="card mt-4 p-5 text-center" data-testid="feedback-card">
-      <h2 className="font-bold">{t('fb.title')}</h2>
-      <p className="mb-2 mt-1 text-xs text-brand-900/50">{t('fb.sub')}</p>
-      <Stars value={rating} onPick={setRating} />
-      {rating > 0 && (
-        <div className="mt-3 text-left">
-          <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} rows={2} placeholder={t('fb.comment')} className="input w-full" data-testid="feedback-comment" />
-          <Button className="mt-3 w-full" size="lg" loading={busy} onClick={send} data-testid="feedback-send">{t('fb.send')}</Button>
-        </div>
-      )}
     </div>
   );
 }

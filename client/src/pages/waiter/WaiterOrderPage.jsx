@@ -6,6 +6,7 @@ import WaiterLayout from '../../layouts/WaiterLayout';
 import StatusBadge from '../../components/StatusBadge';
 import CancelOrderDialog from '../../components/CancelOrderDialog';
 import VegMark from '../../components/VegMark';
+import { OrderRatingBadge } from '../../components/StaffRatings';
 import { Button, Spinner } from '../../components/ui';
 import { orderApi } from '../../services/endpoints';
 import { errorMessage, tokenStore } from '../../services/api';
@@ -94,6 +95,7 @@ export default function WaiterOrderPage() {
           ))}
         </ul>
         {o.specialInstructions && <p className="border-t border-cream-200 px-5 py-3 text-sm text-amber-900">Note: {o.specialInstructions}</p>}
+        <OrderRatingBadge feedback={o.feedback} className="m-4" />
       </div>
 
       <CancelOrderDialog order={cancelOpen ? o : null} onClose={() => setCancelOpen(false)} onCancelled={() => load()} />

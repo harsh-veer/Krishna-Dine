@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { LayoutDashboard, LogOut, Wifi, WifiOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
+import StaffRatings from '../components/StaffRatings';
 
 export default function KitchenLayout({ connected, actions, children }) {
   const { user, logout } = useAuth();
@@ -14,6 +15,7 @@ export default function KitchenLayout({ connected, actions, children }) {
             <span className="hidden rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-gold-400 sm:inline">Kitchen display</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <StaffRatings />
             {actions}
             <span
               className={`inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-bold ${connected ? 'bg-brand-700 text-cream-50' : 'bg-red-600 text-white animate-pulse'}`}

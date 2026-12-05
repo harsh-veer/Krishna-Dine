@@ -42,6 +42,7 @@ router.get('/public/tables', publicLimiter, a(pub.listTables));
 router.post('/public/select-table', publicLimiter, a(pub.selectTable));
 router.get('/public/tables/:token', publicLimiter, a(pub.resolveTable));
 router.get('/public/bills/:token', publicLimiter, a(pub.bill));
+router.post('/public/bills/:token/feedback', publicLimiter, validate({ body: v.orders.feedback }), a(pub.billFeedback));
 router.get('/public/settings', publicLimiter, a(settings.publicSettings));
 
 // ---- Tables (admin)
@@ -78,6 +79,7 @@ router.delete('/categories/:id', authenticate, ADMIN, validate({ params: v.idPar
 router.post('/orders', orderLimiter, validate({ body: v.orders.create }), a(orders.create));
 router.post('/orders/admin', authenticate, ORDER_STAFF, validate({ body: v.orders.adminCreate }), a(orders.createByStaff));
 router.get('/orders', authenticate, ALL_STAFF, validate({ query: v.orders.listQuery }), a(orders.list));
+router.get('/orders/ratings/today', authenticate, ALL_STAFF, a(orders.ratingsToday));
 router.post('/orders/bulk-delete', authenticate, ADMIN, validate({ body: v.orders.bulkDelete }), a(orders.bulkDelete));
 router.post('/orders/purge-old', authenticate, ADMIN, validate({ body: v.orders.purge }), a(orders.purgeOld));
 router.get('/orders/table/:tableId', authenticate, ALL_STAFF, validate({ params: v.orders.tableParams, query: v.orders.tableQuery }), a(orders.byTable));

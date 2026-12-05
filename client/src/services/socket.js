@@ -13,4 +13,4 @@ export function createSocket({ token } = {}) {
   });
 }
 
-export const ORDER_EVENTS = ['new-order', 'order-accepted', 'order-preparing', 'order-ready', 'order-served', 'order-cancelled', 'order-updated'];
+export const ORDER_EVENTS = ['new-order', 'order-accepted', 'order-preparing', 'order-ready', 'order-served', 'order-cancelled', 'order-updated', 'order-rated'];

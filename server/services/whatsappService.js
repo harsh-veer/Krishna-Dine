@@ -74,6 +74,7 @@ function buildBillMessage({ restaurant, order }, link) {
   if (link) {
     lines.push('');
     lines.push(`View or download your bill: ${link}`);
+    lines.push('Please rate our food on the same page. Khana kaisa laga? Star dekar batayein.');
   }
   if (restaurant.invoiceFooter) {
     lines.push('');

@@ -37,6 +37,7 @@ function base(o) {
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     feedback: o.feedback && o.feedback.rating ? { rating: o.feedback.rating, comment: o.feedback.comment || '', at: o.feedback.at } : null,
+    billReady: !!o.invoiceNumber,
     version: o.__v ?? 0,
   };
 }
@@ -87,6 +88,7 @@ function toPublicBill(o) {
     paidAt: o.paidAt || null,
     billGeneratedAt: o.billGeneratedAt || null,
     createdAt: o.createdAt,
+    feedback: o.feedback && o.feedback.rating ? { rating: o.feedback.rating, comment: o.feedback.comment || '', at: o.feedback.at } : null,
   };
 }
 

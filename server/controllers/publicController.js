@@ -3,6 +3,8 @@ const { resolveActiveTable } = require('../services/orderService');
 const { Table } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { getPublicBill } = require('../services/billingService');
+const { submitRating } = require('../services/ratingService');
+const { isShareToken } = require('../services/whatsappService');
 
 /** Customer opens the bill link sent on WhatsApp. The token is long and random, so links cannot be guessed. */
 exports.bill = async (req, res) => {
@@ -10,6 +12,14 @@ exports.bill = async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex');
   res.json({ success: true, data });
+};
+
+/** Customer rates the food from the bill link sent on WhatsApp. */
+exports.billFeedback = async (req, res) => {
+  if (!isShareToken(req.params.token)) throw ApiError.notFound('Bill not found');
+  const order = await submitRating({ billShareToken: req.params.token, invoiceNumber: { $exists: true, $nin: [null, ''] } }, req.body);
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: { feedback: { rating: order.feedback.rating, comment: order.feedback.comment || '', at: order.feedback.at } } });
 };
 
 /** Resolves a QR token into the table a customer is sitting at. */

@@ -549,6 +549,50 @@ test('whatsapp bill: admin only, needs a bill and a valid number, private ungues
   assert.equal(JSON.stringify((await api('GET', `/orders/${id}`, { token: adminToken })).data).includes(token), false, 'token not leaked in staff payloads');
 });
 
+test('food rating from the bill link: once, pushed live to kitchen and admin, listed for staff today', async () => {
+  const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.isActive);
+  const menu = (await api('GET', '/menu')).data.data.items;
+  const item = menu.find((i) => !(i.sizes && i.sizes.length) && i.isAvailable) || menu[0];
+  const placed = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Rater', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data;
+  const id = placed.order.id;
+  const H = { 'X-Order-Token': placed.trackingToken };
+
+  // Bill ready (not yet marked served): the customer can rate from the order page or the bill link.
+  assert.equal((await api('POST', `/orders/${id}/feedback`, { headers: H, body: { rating: 5 } })).status, 409, 'nothing to rate before serve or bill');
+  await api('POST', `/orders/${id}/bill`, { token: adminToken, body: {} });
+  assert.equal((await api('GET', `/orders/${id}`, { headers: H })).data.data.billReady, true);
+  const sent = await api('POST', `/orders/${id}/whatsapp`, { token: adminToken, body: { phone: '9876543210' } });
+  assert.match(sent.data.data.message, /rate our food/i);
+  const token = sent.data.data.billUrl.split('/bill/')[1];
+
+  const kitchen = await connect({ token: kitchenToken });
+  const admin = await connect({ token: adminToken });
+  const kEvt = waitFor(kitchen, 'order-rated');
+  const aEvt = waitFor(admin, 'order-rated');
+
+  assert.equal((await api('POST', `/public/bills/${token}/feedback`, { body: { rating: 0 } })).status, 400);
+  assert.equal((await api('POST', '/public/bills/abc/feedback', { body: { rating: 4 } })).status, 404);
+  const ok = await api('POST', `/public/bills/${token}/feedback`, { body: { rating: 4, comment: 'Dal was great' } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(ok.data.data.feedback.rating, 4);
+  assert.equal((await api('POST', `/public/bills/${token}/feedback`, { body: { rating: 1 } })).status, 409, 'only once');
+  assert.equal((await api('POST', `/orders/${id}/feedback`, { headers: H, body: { rating: 1 } })).status, 409, 'only once, either way');
+
+  const [k, a] = await Promise.all([kEvt, aEvt]);
+  assert.equal(k.rating.id, id);
+  assert.equal(k.rating.rating, 4);
+  assert.equal(k.rating.comment, 'Dal was great');
+  assert.equal(a.order.feedback.rating, 4);
+  assert.equal(JSON.stringify(k.rating).includes('totalAmount'), false, 'no money in the rating event');
+
+  assert.equal((await api('GET', `/public/bills/${token}`)).data.data.bill.feedback.rating, 4);
+  assert.equal((await api('GET', '/orders/ratings/today')).status, 401);
+  const today = await api('GET', '/orders/ratings/today', { token: kitchenToken });
+  assert.equal(today.status, 200);
+  assert.ok(today.data.data.ratings.some((r) => r.id === id && r.comment === 'Dal was great'));
+  assert.ok(today.data.data.count >= 1);
+});
+
 test('customer game: token needed, server keeps the cards, one play, discount lands on the bill', async () => {
   const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.isActive);
   const menu = (await api('GET', '/menu')).data.data.items;

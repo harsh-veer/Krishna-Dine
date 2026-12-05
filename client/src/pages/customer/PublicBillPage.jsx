@@ -6,6 +6,8 @@ import { errorMessage } from '../../services/api';
 import { LogoMark } from '../../components/Logo';
 import VegMark from '../../components/VegMark';
 import { Button, Spinner } from '../../components/ui';
+import LanguageToggle from '../../components/LanguageToggle';
+import FoodRatingCard from '../../components/FoodRatingCard';
 import { formatDateTime, formatINR2, PAYMENT_LABEL } from '../../utils/format';
 
 /** The customer's own bill, opened from the private link sent on WhatsApp. "Save as PDF" uses the phone's print dialog. */
@@ -90,6 +92,16 @@ export default function PublicBillPage() {
           </div>
         </div>
         <div className="no-print mt-4">
+          <div className="mb-2 flex justify-end"><LanguageToggle /></div>
+          <FoodRatingCard
+            className="mb-4"
+            highlight={!b.feedback}
+            given={b.feedback}
+            submit={async (body) => {
+              const res = await publicApi.billFeedback(token, body);
+              setData((d) => ({ ...d, bill: { ...d.bill, feedback: res.feedback } }));
+            }}
+          />
           <Button className="w-full" variant="secondary" icon={Download} onClick={() => window.print()}>Save as PDF / Print</Button>
         </div>
       </div>
