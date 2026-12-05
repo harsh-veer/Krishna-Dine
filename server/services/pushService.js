@@ -159,8 +159,7 @@ function notifyNewOrder(order, { stillPending } = {}) {
     attempt += 1;
     try {
       if (!(await check())) return;
-      // Kitchen and waiters only: the owner gets the first alert, not the repeats.
-      await sendToStaff(newOrderPayload(order, attempt), { roles: ['kitchen', 'waiter'] });
+      await sendToStaff(newOrderPayload(order, attempt));
     } catch (err) {
       console.warn('[push] repeat alert failed:', err.message);
     }

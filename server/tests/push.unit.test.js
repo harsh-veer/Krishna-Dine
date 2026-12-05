@@ -93,7 +93,7 @@ test('service worker can renew a rotated subscription using the old endpoint', a
   assert.strictEqual(await push.renew('https://fcm/unknown', { endpoint: 'https://fcm/x', keys }), false);
 });
 
-test('the alert repeats for kitchen and waiter until the order is accepted', async () => {
+test('the alert repeats on every staff phone until the order is accepted', async () => {
   subs = []; sent.length = 0; failFor = {};
   await push.subscribe(user('admin'), { endpoint: 'https://fcm/a', keys });
   await push.subscribe(user('kitchen'), { endpoint: 'https://fcm/k', keys });
@@ -104,7 +104,7 @@ test('the alert repeats for kitchen and waiter until the order is accepted', asy
   pending = false; // kitchen accepts
   await new Promise((r) => setTimeout(r, 700));
   const repeats = sent.filter((s) => /Still waiting/.test(s.body.title));
-  assert.deepStrictEqual(repeats.map((s) => s.endpoint.split('/').pop()).sort(), ['k', 'w']);
-  assert.strictEqual(sent.length, 5);
+  assert.deepStrictEqual(repeats.map((s) => s.endpoint.split('/').pop()).sort(), ['a', 'k', 'w']);
+  assert.strictEqual(sent.length, 6);
   assert.strictEqual(repeats[0].body.tag, 'order-o1', 'same tag, so it replaces the old notification and rings again');
 });

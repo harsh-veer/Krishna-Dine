@@ -102,15 +102,11 @@ async function run(browser, role, startUrl) {
 
   await page.getByTestId('alerts-button').click();
   await page.getByTestId('alerts-sheet').waitFor();
-  if (role !== 'admin') {
-    await page.waitForFunction(() => window.__hum && !window.__hum.paused, null, { timeout: 5000 });
-    const humPlaying = await page.evaluate(() => Boolean(window.__hum && !window.__hum.paused && window.__hum.loop));
-    const txt = await page.getByTestId('locked-toggle').textContent();
-    ok(/Turn off/.test(txt), 'Ring-with-screen-locked is on by default for ' + role);
-    ok(/Listening for new orders/.test(await page.getByTestId('alerts-sheet').textContent()) && humPlaying === true, 'Background keep-alive sound is playing (lock screen shows "Listening for new orders")');
-  } else {
-    ok(/Turn on/.test(await page.getByTestId('locked-toggle').textContent()), 'Ring-with-screen-locked is off by default for the owner');
-  }
+  // Always on for every panel, owner included: there is no switch to turn it off.
+  await page.waitForFunction(() => window.__hum && !window.__hum.paused, null, { timeout: 5000 });
+  ok(await page.evaluate(() => Boolean(window.__hum && !window.__hum.paused && window.__hum.loop)), 'Background keep-alive sound is playing for ' + role);
+  ok(/Listening for new orders/.test(await page.getByTestId('alerts-sheet').textContent()), 'Sheet says it rings with the screen locked');
+  ok((await page.getByRole('button', { name: 'Turn off' }).count()) === 0, 'No "Turn off" switches in the alerts sheet');
   await page.getByTestId('alerts-test').click();
   await page.getByTestId('alerts-test-result').waitFor();
   ok(tests.some((t) => t.role === role && t.endpoint), 'Test alert is sent to this phone only');

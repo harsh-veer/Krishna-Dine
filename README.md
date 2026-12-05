@@ -356,11 +356,11 @@ can keep the screen awake, and lists setup steps (in English and Hindi).
   registered owner, kitchen and waiter phone with high urgency; the notification stays until tapped
   and opens the right page. The phone plays its normal notification sound (a website cannot loop
   its own alarm in the background).
-- **Ring with the screen locked** (Android, on by default for kitchen and waiter): the panel plays a
+- **Ring with the screen locked** (Android, always on for every panel): the panel plays a
   near-silent looping track so Android keeps it running while locked (lock screen shows "Listening
   for new orders"), and the alarm tone plays for new orders. Uses some battery; keep phones charging.
   Not possible on iPhone.
-- Until an order is accepted, kitchen and waiter phones get the push again every 30 s (6 times).
+- Until an order is accepted, all staff phones get the push again every 30 s (6 times).
   Env: `PUSH_REPEAT_SECONDS` (default 30, 0 = off), `PUSH_REPEAT_COUNT` (default 6). Tip: set the
   site's notification sound on Android to an alarm ringtone.
 - iPhone/iPad: only from the app added to the Home Screen (iOS 16.4+).

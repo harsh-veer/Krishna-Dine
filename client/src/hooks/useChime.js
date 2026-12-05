@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { storage } from '../services/storage';
 import { ringAlarm } from '../services/alarmAudio';
 
 /**
@@ -8,7 +7,8 @@ import { ringAlarm } from '../services/alarmAudio';
  */
 export function useChime() {
   const ctxRef = useRef(null);
-  const [enabled, setEnabled] = useState(() => storage.get('kd_sound', true));
+  // Order sound is always on for every panel (owner's request); it cannot be switched off.
+  const enabled = true;
   const [unlocked, setUnlocked] = useState(false);
 
   const ensureCtx = useCallback(() => {
@@ -28,14 +28,9 @@ export function useChime() {
     return ctx.state === 'running';
   }, [ensureCtx]);
 
-  // Any tap unlocks audio. We remember whether audio was already running before this gesture,
-  // so the first tap on the sound button means "enable", not "turn off".
-  const runningBeforeGesture = useRef(false);
+  // Any tap unlocks audio (browsers need one tap before a page may play sound).
   useEffect(() => {
-    const handler = () => {
-      runningBeforeGesture.current = ctxRef.current?.state === 'running';
-      unlock();
-    };
+    const handler = () => unlock();
     window.addEventListener('pointerdown', handler, true);
     window.addEventListener('keydown', handler, true);
     return () => {
@@ -88,19 +83,10 @@ export function useChime() {
 
   playRef.current = play;
 
-  // First tap only unlocks audio; later taps switch sound on and off.
+  // The sound button only unlocks audio and plays the alarm once as a check.
   const toggle = useCallback(() => {
-    if (enabled && !runningBeforeGesture.current) {
-      runningBeforeGesture.current = true;
-      unlock().then((running) => running && play());
-      return;
-    }
-    setEnabled((e) => {
-      storage.set('kd_sound', !e);
-      return !e;
-    });
-    unlock();
-  }, [enabled, unlock, play]);
+    unlock().then(() => play());
+  }, [unlock, play]);
 
   return { play, enabled, unlocked, unlock, toggle };
 }

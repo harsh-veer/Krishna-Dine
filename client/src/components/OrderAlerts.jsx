@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { BellOff, BellRing, CheckCircle2, CircleAlert, Lock, MonitorSmartphone, Send, Volume2, X } from 'lucide-react';
+import { BellOff, BellRing, CheckCircle2, CircleAlert, MonitorSmartphone, Send, Volume2, X } from 'lucide-react';
 import { useChime } from '../hooks/useChime';
 import { usePushAlerts, isIOS, isStandalone } from '../hooks/usePushAlerts';
 import { createSocket } from '../services/socket';
 import { tokenStore, errorMessage } from '../services/api';
 import { storage } from '../services/storage';
 import { Button, Modal } from './ui';
-import { useAuth } from '../context/AuthContext';
 import { keepAlive } from '../services/alarmAudio';
 
 const ROLE_LABEL = { admin: 'Owner / admin', kitchen: 'Kitchen', waiter: 'Waiter' };
@@ -46,15 +45,13 @@ function useWakeLock() {
 
 /**
  * "Ring with screen locked": keeps the panel alive in the background (see services/alarmAudio.js).
- * On by default for kitchen and waiter. Browsers need a tap before audio may start, so it starts on
- * the first tap anywhere and again after every tap if it was stopped.
+ * Always on for every panel. Browsers need a tap before audio may start, so it starts on the first
+ * tap anywhere and again after any tap if the phone stopped it.
  */
-function useScreenOffRinging(defaultOn) {
-  const [wanted, setWanted] = useState(() => keepAlive.wanted(defaultOn));
+function useScreenOffRinging() {
   const [running, setRunning] = useState(keepAlive.isOn());
   useEffect(() => keepAlive.subscribe(setRunning), []);
   useEffect(() => {
-    if (!wanted) return undefined;
     keepAlive.start();
     const onTap = () => { if (!keepAlive.isOn()) keepAlive.start(); };
     window.addEventListener('pointerdown', onTap, true);
@@ -62,17 +59,10 @@ function useScreenOffRinging(defaultOn) {
     return () => {
       window.removeEventListener('pointerdown', onTap, true);
       window.removeEventListener('keydown', onTap, true);
+      keepAlive.stop(); // leaving the panel (sign out)
     };
-  }, [wanted]);
-  // Leaving the panel (sign out, other page) stops it.
-  useEffect(() => () => keepAlive.stop(), []);
-  const toggle = () => {
-    const next = !wanted;
-    keepAlive.setWanted(next);
-    setWanted(next);
-    if (next) keepAlive.start(); else keepAlive.stop();
-  };
-  return { supported: keepAlive.supported, wanted, running, toggle };
+  }, []);
+  return { supported: keepAlive.supported, running };
 }
 
 function Row({ ok, title, detail, children }) {
@@ -99,8 +89,7 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
   const chime = useChime();
   const push = usePushAlerts();
   const wake = useWakeLock();
-  const { user } = useAuth();
-  const locked = useScreenOffRinging(user?.role === 'kitchen' || user?.role === 'waiter');
+  const locked = useScreenOffRinging();
   const [open, setOpen] = useState(false);
   const [server, setServer] = useState(null);
   const [testing, setTesting] = useState(false);
@@ -112,6 +101,25 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
   const pushOk = push.state === 'on';
   const allOk = soundOk && pushOk;
   const needsSetup = !soundOk || ['off', 'denied', 'ios-install'].includes(push.state);
+
+  // ---- Always on: the first tap anywhere asks for notification permission and registers this phone.
+  // (Browsers only show the permission prompt after a tap; once allowed, it re-registers by itself.)
+  const asked = useRef(false);
+  const { enable: enablePush, state: pushState } = push;
+  useEffect(() => {
+    if (pushState !== 'off' || asked.current || typeof Notification === 'undefined' || Notification.permission !== 'default') return undefined;
+    const onTap = () => {
+      if (asked.current) return;
+      asked.current = true;
+      enablePush();
+    };
+    window.addEventListener('click', onTap, true);
+    window.addEventListener('keydown', onTap, true);
+    return () => {
+      window.removeEventListener('click', onTap, true);
+      window.removeEventListener('keydown', onTap, true);
+    };
+  }, [pushState, enablePush]);
 
   // ---- Live new-order alerts while the panel is open
   const { play } = chime;
@@ -165,7 +173,6 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
 
   const turnOnAll = async () => {
     await chime.unlock();
-    if (!chime.enabled) chime.toggle();
     if (push.state === 'off') {
       const ok = await push.enable();
       if (ok) toast.success('Order alerts are on for this phone');
@@ -226,8 +233,8 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
           <button type="button" onClick={turnOnAll} disabled={push.busy} className="flex flex-1 items-center justify-center gap-2 px-4 py-3 text-base font-extrabold">
             <BellRing className="h-5 w-5 shrink-0" />
             <span>
-              {push.state === 'denied' || push.state === 'ios-install' ? 'Order alerts need setup. Tap here' : 'Tap to turn on order alerts'}
-              <span className="block text-xs font-semibold opacity-80">ऑर्डर की घंटी चालू करने के लिए यहाँ दबाएँ</span>
+              {push.state === 'denied' || push.state === 'ios-install' ? 'Order alerts need setup. Tap here' : 'Tap anywhere to start order alerts'}
+              <span className="block text-xs font-semibold opacity-80">ऑर्डर की घंटी चालू करने के लिए स्क्रीन पर एक बार दबाएँ</span>
             </span>
           </button>
           <button type="button" onClick={() => setBannerHidden(true)} className="px-3 text-brand-950/70" aria-label="Hide">
@@ -239,7 +246,7 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
       <Modal open={open} onClose={() => setOpen(false)} title="Order alerts on this phone" description="New orders ring here, and show as a phone notification when the app is closed or the screen is locked." size="lg">
         <div className="space-y-3" data-testid="alerts-sheet">
           <Row ok={soundOk} title="Ringing sound in the app" detail={soundOk ? 'On. A loud alarm rings while this screen is open.' : 'Off. Browsers only allow sound after a tap on the screen.'}>
-            {!soundOk && <Button size="sm" icon={Volume2} onClick={() => { chime.unlock(); if (!chime.enabled) chime.toggle(); }}>Turn on sound</Button>}
+            {!soundOk && <Button size="sm" icon={Volume2} onClick={() => chime.unlock()}>Turn on sound</Button>}
           </Row>
 
           <Row
@@ -254,7 +261,6 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
             }
           >
             {push.state === 'off' && <Button size="sm" icon={BellRing} loading={push.busy} onClick={push.enable} data-testid="push-enable">Turn on</Button>}
-            {pushOk && <Button size="sm" variant="secondary" onClick={push.disable}>Turn off</Button>}
           </Row>
           {push.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800" data-testid="push-error">{push.error}</p>}
 
@@ -265,15 +271,9 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
               detail={
                 locked.running
                   ? 'On. Leave this panel open and lock the phone: the alarm tone still rings for new orders. The lock screen shows "Listening for new orders". Uses some battery, so keep the phone on a charger.'
-                  : locked.wanted
-                    ? 'Starting… tap anywhere on the screen once.'
-                    : 'Off. Turn on to hear the alarm tone, not just a notification, while the phone is locked.'
+                  : 'Starting… tap anywhere on the screen once.'
               }
-            >
-              <Button size="sm" variant={locked.wanted ? 'secondary' : 'primary'} icon={Lock} onClick={locked.toggle} data-testid="locked-toggle">
-                {locked.wanted ? 'Turn off' : 'Turn on'}
-              </Button>
-            </Row>
+            />
           )}
 
           {wake.supported && (

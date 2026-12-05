@@ -131,7 +131,7 @@ export default function KitchenPage() {
             icon={chime.enabled ? Volume2 : VolumeX}
             data-testid="kds-sound"
           >
-            <span className="hidden md:inline">{!chime.enabled ? 'Sound off' : chime.unlocked ? 'Sound on' : 'Tap to enable sound'}</span>
+            <span className="hidden md:inline">{chime.unlocked ? 'Sound on' : 'Tap to enable sound'}</span>
           </Button>
         </>
       }
