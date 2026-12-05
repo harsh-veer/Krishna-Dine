@@ -317,7 +317,7 @@ It logs in as admin, creates Table 01, downloads its QR PNG and **decodes** it, 
 
 - **Categories:** the brief lists nine customer categories (Starters, Soups, Chinese, South Indian, Main Course, Indian Breads, Rice and Biryani, Beverages, Desserts) but asks for eight in the seed. All nine are seeded so every listed category exists.
 - **Vegetarian:** all 25 sample dishes are vegetarian. Non-veg items are supported (a brown triangle marker) if you add them.
-- **Food images:** no photos are bundled. Each dish shows an illustrated, category-coloured placeholder that can never be a broken link. Upload real photos in **Admin → Menu**; they are stored in MongoDB so they survive redeploys.
+- **Food images:** every dish on the printed menu card (all 99) has an AI-generated photo in `client/public/dishes/`, matched to live dishes by name. A dish not on the card shows an illustrated, category-coloured placeholder that can never be a broken link. A photo uploaded in **Admin → Menu** always wins; uploads are stored in MongoDB so they survive redeploys.
 - **Prices:** sample prices are typical for a mid-range restaurant in eastern UP; edit them in the admin.
 - **GST 5%, prices exclusive of GST,** no service charge by default. Change in Settings.
 - **Timezone:** reports, order numbers (`KD261031-001`) and day boundaries use IST (UTC+5:30).

@@ -1,6 +1,6 @@
 // AI-generated photos for the dishes on Krishna Hotel's printed menu card.
 //
-// The photos live in client/public/dishes/<slug>.webp, one per PRINTED_MENU entry, named
+// The photos live in client/public/dishes/<slug>.webp, one per PRINTED_MENU entry (all 99), named
 // after the printed dish name. Live dishes are matched to the card by name (same fuzzy
 // match as the menu order), so no database change is needed. A photo the owner uploads
 // in Admin > Menu always wins over the AI photo.
