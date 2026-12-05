@@ -376,3 +376,12 @@ If "Turn on" shows "Background alerts are not set up on the server: …", read t
 
 Check: `node --test server/tests/push.unit.test.js` (no database) and `e2e/push-alerts.cjs`
 (mock API, see the file header).
+
+## Staff Android app (alarm-clock ringing for new orders)
+
+`android/` is the **KD Staff** app for owner, kitchen and waiter phones: it opens the staff panels
+and rings like an alarm clock for every new order, even with the phone locked, until the order is
+accepted. It uses Firebase Cloud Messaging; the server needs two Firebase files as Render Secret
+Files (`google-services.json`, `firebase-service-account.json`). The APK is built for free by
+`.github/workflows/android-apk.yml` (Releases → "KD Staff app (latest)"). Full steps:
+[android/README.md](android/README.md).

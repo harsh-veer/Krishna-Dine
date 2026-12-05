@@ -8,6 +8,8 @@
  * card "Listening for new orders". Costs some battery; best with the phone on a charger.
  */
 
+import { inStaffApp } from './nativeApp';
+
 const PREF = 'kd_bg_alarm';
 
 function wavUrl(seconds, rate, sampleAt) {
@@ -60,7 +62,8 @@ export function ringAlarm() {
 }
 
 export const keepAlive = {
-  supported: typeof window !== 'undefined' && typeof Audio !== 'undefined',
+  // Not needed in the Android staff app: it rings on its own with the screen locked.
+  supported: typeof window !== 'undefined' && typeof Audio !== 'undefined' && !inStaffApp(),
   wanted: (fallback) => {
     try { const v = localStorage.getItem(PREF); return v === null ? fallback : v === '1'; } catch { return fallback; }
   },

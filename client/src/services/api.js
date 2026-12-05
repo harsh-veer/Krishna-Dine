@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { API_BASE } from './config';
 import { storage } from './storage';
+import { saveBlob } from './nativeApp';
 
 const TOKEN_KEY = 'kd_staff_token';
 
@@ -51,6 +52,7 @@ export const unwrap = (p) => p.then((r) => r.data.data);
 /** Downloads a binary/CSV endpoint that requires auth. */
 export async function downloadFile(url, filename, params) {
   const res = await api.get(url, { params, responseType: 'blob' });
+  if (await saveBlob(res.data, filename)) return; // inside the Android staff app
   const href = URL.createObjectURL(res.data);
   const a = document.createElement('a');
   a.href = href;

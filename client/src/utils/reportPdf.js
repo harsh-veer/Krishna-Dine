@@ -1,5 +1,6 @@
 import logoUrl from '../assets/logo.png';
 import { PAYMENT_LABEL } from './format';
+import { saveBlob } from '../services/nativeApp';
 
 // Brown theme colours (same values as tailwind.config.js), as RGB for jsPDF.
 const BRAND = [92, 54, 38]; // brand-800
@@ -186,5 +187,6 @@ export async function buildReportPdf(report, restaurant = {}) {
 
 export async function downloadReportPdf(report, restaurant) {
   const doc = await buildReportPdf(report, restaurant);
+  if (await saveBlob(doc.output('blob'), reportPdfName(report))) return; // inside the Android staff app
   doc.save(reportPdfName(report));
 }

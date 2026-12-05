@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ringAlarm } from '../services/alarmAudio';
+import { appRingsForOrders } from '../services/nativeApp';
 
 /**
  * New-order sound generated with the Web Audio API (no audio file to load or break).
@@ -73,6 +74,8 @@ export function useChime() {
   const lastPlayed = useRef(0);
   const play = useCallback(() => {
     if (!enabled) return;
+    // Inside the Android staff app the app itself rings like an alarm clock: do not ring twice.
+    if (appRingsForOrders()) return;
     // The same order can arrive over the live connection and as a push message: ring once.
     if (Date.now() - lastPlayed.current < 3000) return;
     lastPlayed.current = Date.now();

@@ -8,6 +8,7 @@ import { tokenStore, errorMessage } from '../services/api';
 import { storage } from '../services/storage';
 import { Button, Modal } from './ui';
 import { keepAlive } from '../services/alarmAudio';
+import { nativeStatus, openNativeSetup } from '../services/nativeApp';
 
 const ROLE_LABEL = { admin: 'Owner / admin', kitchen: 'Kitchen', waiter: 'Waiter' };
 const RING_EVERY_MS = 10000;
@@ -97,10 +98,26 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
   const [ringing, setRinging] = useState({});
   const [bannerHidden, setBannerHidden] = useState(false);
 
-  const soundOk = chime.enabled && chime.unlocked;
+  const inApp = Boolean(push.app);
+  // In the Android staff app the app rings by itself, so no browser sound unlock is needed.
+  const soundOk = inApp || (chime.enabled && chime.unlocked);
   const pushOk = push.state === 'on';
-  const allOk = soundOk && pushOk;
-  const needsSetup = !soundOk || ['off', 'denied', 'ios-install'].includes(push.state);
+  const [phone, setPhone] = useState(() => (inApp ? nativeStatus() : {}));
+  useEffect(() => {
+    if (!inApp) return undefined;
+    const refresh = () => setPhone(nativeStatus());
+    refresh();
+    // The app tells the page when it comes back from its phone settings screen.
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('kd-native', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('kd-native', refresh);
+    };
+  }, [inApp, open, push.state]);
+  const phoneOk = !inApp || Boolean(phone.notifications && phone.fullScreen && phone.battery);
+  const allOk = soundOk && pushOk && phoneOk;
+  const needsSetup = !soundOk || !phoneOk || ['off', 'denied', 'ios-install'].includes(push.state);
 
   // ---- Always on: the first tap anywhere asks for notification permission and registers this phone.
   // (Browsers only show the permission prompt after a tap; once allowed, it re-registers by itself.)
@@ -172,6 +189,12 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
   useEffect(() => { if (open) refreshServer(); }, [open, refreshServer, push.state]);
 
   const turnOnAll = async () => {
+    if (inApp) {
+      const ok = await push.enable();
+      if (ok && phoneOk) toast.success('Order alarm is on for this phone');
+      else if (!ok) setOpen(true);
+      return;
+    }
     await chime.unlock();
     if (push.state === 'off') {
       const ok = await push.enable();
@@ -193,7 +216,11 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
         return;
       }
       const r = await push.test();
-      if (r.sent > 0) {
+      if (inApp && r.sent > 0) {
+        setTestResult('Test sent. Within a few seconds this phone should ring like an alarm clock. Lock the screen right away to check it rings there too. Tap "Stop" on the alarm to silence it.');
+      } else if (inApp && r.app?.notConfigured) {
+        setTestResult('The server is not set up for app alarms yet (Firebase files missing on Render). See the setup steps.');
+      } else if (r.sent > 0) {
         setTestResult('Test sent. Within a few seconds you should see a "Test order alert" notification and hear the phone\'s notification sound. Try it again with the screen locked.');
       } else if (r.devices === 0) {
         setTestResult('The server has no alert registration for this phone. Tap "Turn on" again.');
@@ -245,15 +272,30 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Order alerts on this phone" description="New orders ring here, and show as a phone notification when the app is closed or the screen is locked." size="lg">
         <div className="space-y-3" data-testid="alerts-sheet">
-          <Row ok={soundOk} title="Ringing sound in the app" detail={soundOk ? 'On. A loud alarm rings while this screen is open.' : 'Off. Browsers only allow sound after a tap on the screen.'}>
+          {inApp && (
+            <Row
+              ok={phoneOk}
+              title="Phone settings for the alarm (Krishna Dine Staff app)"
+              detail={phoneOk
+                ? 'Done. Notifications allowed, alarm shows over the lock screen, battery unrestricted.'
+                : `Needs attention: ${[!phone.notifications && 'allow notifications', !phone.fullScreen && 'allow alarm over lock screen', !phone.battery && 'battery "Unrestricted"'].filter(Boolean).join(', ')}. ऐप की सेटिंग पूरी करें।`}
+            >
+              <Button size="sm" icon={MonitorSmartphone} onClick={() => openNativeSetup()} data-testid="app-setup">Open phone settings</Button>
+            </Row>
+          )}
+
+          {!inApp && <Row ok={soundOk} title="Ringing sound in the app" detail={soundOk ? 'On. A loud alarm rings while this screen is open.' : 'Off. Browsers only allow sound after a tap on the screen.'}>
             {!soundOk && <Button size="sm" icon={Volume2} onClick={() => chime.unlock()}>Turn on sound</Button>}
-          </Row>
+          </Row>}
 
           <Row
             ok={pushOk}
-            title="Alerts when the app is closed or the screen is locked"
+            title={inApp ? 'Alarm for new orders (rings even when locked)' : 'Alerts when the app is closed or the screen is locked'}
             detail={
-              pushOk ? 'On for this phone. New orders arrive as a notification with the phone\'s notification sound.'
+              inApp ? (pushOk
+                ? 'On. Every new order rings this phone like an alarm clock until someone accepts the order or you tap Stop.'
+                : 'Not connected yet. Tap "Turn on". If it still fails, the message below says why.')
+              : pushOk ? 'On for this phone. New orders arrive as a notification with the phone\'s notification sound.'
                 : push.state === 'denied' ? 'Blocked. Notifications for this site were refused. Allow them in the phone settings (see steps below), then reopen the app.'
                 : push.state === 'ios-install' ? 'On iPhone, alerts only work from the installed app: tap Share, then "Add to Home Screen", open Krishna Dine from the home screen and sign in there.'
                 : push.state === 'unsupported' ? 'This browser cannot receive background alerts. Use Chrome on Android, or the installed app.'
@@ -298,7 +340,19 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
             </div>
           )}
 
-          <details className="rounded-2xl border border-cream-200 p-3 text-sm text-brand-900/80" open={!pushOk}>
+          {server?.app && (inApp || server.app.configured) && (
+            <div className="rounded-2xl bg-cream-50 p-3 text-sm text-brand-900/80" data-testid="alerts-app-devices">
+              <div className="mb-1 font-bold text-brand-950">Phones with the Krishna Dine Staff app</div>
+              {server.app.configured
+                ? Object.entries(server.app.byRole || {}).map(([r, n]) => (
+                  <span key={r} className="mr-3 inline-block">{ROLE_LABEL[r] || r}: <b>{n}</b></span>
+                ))
+                : <span className="text-red-700">{server.app.problem}</span>}
+              {server.app.thisDevice?.lastError && <div className="mt-1 text-red-700">Last error for this phone: {server.app.thisDevice.lastError}</div>}
+            </div>
+          )}
+
+          {!inApp && <details className="rounded-2xl border border-cream-200 p-3 text-sm text-brand-900/80" open={!pushOk}>
             <summary className="cursor-pointer font-bold text-brand-950">If alerts do not ring (Android)</summary>
             <ol className="mt-2 list-decimal space-y-1 pl-5">
               <li>Install the app: open the site in Chrome, menu ⋮ → "Install app" / "Add to Home screen", and use it from the home-screen icon (or the Krishna Dine APK).</li>
@@ -309,16 +363,18 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
               <li>Tap "Send a test alert" above and lock the screen to check.</li>
             </ol>
             <p className="mt-2 font-semibold">हिंदी: ऐप इंस्टॉल करें → नोटिफ़िकेशन Allow करें → बैटरी में "Unrestricted" चुनें → Do Not Disturb बंद रखें → ऊपर "Send a test alert" दबाकर जाँचें।</p>
-          </details>
-          <details className="rounded-2xl border border-cream-200 p-3 text-sm text-brand-900/80" open={ios && !pushOk}>
+          </details>}
+          {!inApp && <details className="rounded-2xl border border-cream-200 p-3 text-sm text-brand-900/80" open={ios && !pushOk}>
             <summary className="cursor-pointer font-bold text-brand-950">iPhone / iPad</summary>
             <ol className="mt-2 list-decimal space-y-1 pl-5">
               <li>Needs iOS 16.4 or newer. In Safari tap Share → "Add to Home Screen".</li>
               <li>Open Krishna Dine from the home screen{isStandalone() ? ' (you are in it now)' : ''}, sign in, and tap "Turn on" above.</li>
               <li>Settings → Notifications → Krishna Dine: Allow, Sounds on. Focus/Silent mode will mute it.</li>
             </ol>
-          </details>
-          <p className="text-xs text-brand-900/60">With the panel open (screen on or locked with "Ring with the screen locked"), the loud alarm repeats until the order is accepted. If the panel is closed or the phone stops it, the phone notification comes instead, repeated every 30 seconds until someone accepts the order. iPhones do not allow the locked-screen alarm.</p>
+          </details>}
+          {inApp ? (
+            <p className="text-xs text-brand-900/60">The alarm uses the phone's <b>alarm volume</b>, so it rings even in silent mode. On Xiaomi, Vivo, Oppo and Realme also turn on Autostart for Krishna Dine Staff (Open phone settings above shows how). अलार्म की आवाज़ फ़ोन के अलार्म वॉल्यूम से आती है।</p>
+          ) : <p className="text-xs text-brand-900/60">With the panel open (screen on or locked with "Ring with the screen locked"), the loud alarm repeats until the order is accepted. If the panel is closed or the phone stops it, the phone notification comes instead, repeated every 30 seconds until someone accepts the order. iPhones do not allow the locked-screen alarm.</p>}
         </div>
       </Modal>
     </>

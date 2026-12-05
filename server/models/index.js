@@ -10,5 +10,6 @@ module.exports = {
   Counter: require('./Counter'),
   Upload: require('./Upload'),
   PushSubscription: require('./PushSubscription'),
+  FcmDevice: require('./FcmDevice'),
   GameSession: require('./GameSession'),
 };

@@ -32,3 +32,5 @@ services:
         sync: false
       - key: PAYMENT_GATEWAY
         value: none
+# KD Staff Android app alarms: add Secret Files google-services.json and firebase-service-account.json
+# in the Render dashboard (Environment > Secret Files). See android/README.md.

@@ -100,6 +100,10 @@ export const pushApi = {
   key: () => unwrap(api.get('/push/key')),
   subscribe: (sub) => unwrap(api.post('/push/subscribe', sub)),
   unsubscribe: (endpoint) => unwrap(api.post('/push/unsubscribe', { endpoint })),
-  test: (endpoint) => unwrap(api.post('/push/test', { endpoint })),
-  status: (endpoint) => unwrap(api.post('/push/status', { endpoint })),
+  test: (endpoint, fcmToken) => unwrap(api.post('/push/test', { endpoint, fcmToken })),
+  status: (endpoint, fcmToken) => unwrap(api.post('/push/status', { endpoint, fcmToken })),
+  // Krishna Dine Staff Android app (alarm through Firebase Cloud Messaging)
+  fcmConfig: () => unwrap(api.get('/push/fcm/config')),
+  fcmRegister: (body) => unwrap(api.post('/push/fcm/register', body)),
+  fcmUnregister: (token) => unwrap(api.post('/push/fcm/unregister', { token })),
 };

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pushApi } from '../services/endpoints';
 import { errorMessage } from '../services/api';
+import { API_BASE } from '../services/config';
+import { inStaffApp, nativeStatus, nativeToken, openNativeSetup } from '../services/nativeApp';
 
 export const pushSupported = () =>
   typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -60,7 +62,7 @@ async function ensureSubscription() {
  * Background order alerts via Web Push: they arrive even when the screen is off or another app is open.
  * state: unsupported | ios-install | denied | off | on
  */
-export function usePushAlerts() {
+function useWebPushAlerts() {
   const initial = () => {
     if (!pushSupported()) return isIOS() && !isStandalone() ? 'ios-install' : 'unsupported';
     return Notification.permission === 'denied' ? 'denied' : 'off';
@@ -134,4 +136,74 @@ export function usePushAlerts() {
   const status = useCallback(() => pushApi.status(endpoint || undefined), [endpoint]);
 
   return { state, busy, error, endpoint, enable, disable, test, status, sync };
+}
+
+/**
+ * Inside the Krishna Dine Staff Android app: register this phone for alarm messages (FCM).
+ * Same shape as the Web Push hook; `endpoint` holds the app's token.
+ */
+function useAppAlerts() {
+  const [state, setState] = useState('off');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [endpoint, setEndpoint] = useState('');
+
+  const sync = useCallback(async () => {
+    try {
+      const config = await pushApi.fcmConfig();
+      const token = await nativeToken(config, API_BASE);
+      await pushApi.fcmRegister({ token, device: navigator.userAgent, appVersion: nativeStatus().version || '' });
+      window.__kdAppAlarm = true;
+      setEndpoint(token);
+      setState('on');
+      setError('');
+      return true;
+    } catch (e) {
+      window.__kdAppAlarm = false;
+      setState('off');
+      setError(explain(e, 'Could not connect this phone to order alarms'));
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    sync();
+    const onVis = () => document.visibilityState === 'visible' && sync();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [sync]);
+
+  const enable = useCallback(async () => {
+    setBusy(true);
+    try {
+      const ok = await sync();
+      const n = nativeStatus();
+      // Phone permissions (notifications, lock-screen alarm, battery) are set on the app's own screen.
+      if (!ok || !n.notifications || !n.fullScreen || !n.battery) openNativeSetup();
+      return ok;
+    } finally {
+      setBusy(false);
+    }
+  }, [sync]);
+
+  const disable = useCallback(async () => {
+    if (endpoint) await pushApi.fcmUnregister(endpoint).catch(() => {});
+    window.__kdAppAlarm = false;
+    setEndpoint('');
+    setState('off');
+  }, [endpoint]);
+
+  const test = useCallback(() => pushApi.test(undefined, endpoint || undefined), [endpoint]);
+  const status = useCallback(() => pushApi.status(undefined, endpoint || undefined), [endpoint]);
+
+  return { state, busy, error, endpoint, enable, disable, test, status, sync, app: true };
+}
+
+/**
+ * Background order alerts: Web Push in a browser / installed web app, or alarm messages (FCM)
+ * inside the Android staff app. Whether we are in the app never changes while a page is open.
+ */
+export function usePushAlerts() {
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  return inStaffApp() ? useAppAlerts() : useWebPushAlerts();
 }

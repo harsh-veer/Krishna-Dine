@@ -218,6 +218,8 @@ async function updateStatus(orderId, { status, reason }, user) {
   }
 
   emitOrderEvent(STATUS_EVENT[status], updated);
+  // The order left "new": silence the alarm on the Android staff app phones.
+  if (current.orderStatus === ORDER_STATUS.PENDING) require('./pushService').notifyOrderHandled(updated);
   if (status === ORDER_STATUS.CANCELLED) refreshTableStatus(updated.table).catch(() => {});
   return { order: updated, changed: true };
 }

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authApi } from '../services/endpoints';
 import { onAuthError, tokenStore } from '../services/api';
+import { pushApi } from '../services/endpoints';
+import { inStaffApp, nativeSignedOut, nativeStatus } from '../services/nativeApp';
 
 const AuthContext = createContext(null);
 
@@ -50,6 +52,12 @@ export function AuthProvider({ children }) {
       login: async (email, password) => applySession(await authApi.login({ email, password })),
       changePassword: async (currentPassword, newPassword) => applySession(await authApi.changePassword({ currentPassword, newPassword })),
       logout: async () => {
+        if (inStaffApp()) {
+          // Signed out phones must stop ringing for orders.
+          const { token } = nativeStatus();
+          if (token) await pushApi.fcmUnregister(token).catch(() => {});
+          nativeSignedOut();
+        }
         try {
           await authApi.logout();
         } catch {

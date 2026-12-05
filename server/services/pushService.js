@@ -3,6 +3,7 @@ const webpush = require('web-push');
 const { Settings, PushSubscription } = require('../models');
 const { env } = require('../config/env');
 const ApiError = require('../utils/ApiError');
+const fcm = require('./fcmService');
 
 const ROLES = ['admin', 'kitchen', 'waiter'];
 let ready = null;
@@ -120,11 +121,47 @@ async function sendOne(s, payload) {
   }
 }
 
-async function sendToStaff(payload, { roles = ROLES, filter = {} } = {}) {
+async function sendWeb(payload, roles, filter) {
   await init();
   const subs = await PushSubscription.find({ role: { $in: roles }, ...filter });
   const results = await Promise.all(subs.map((s) => sendOne(s, payload)));
   return { devices: subs.length, sent: results.filter((r) => r.ok).length, errors: results.filter((r) => !r.ok) };
+}
+
+/** The same alert as an FCM data message for the Android staff app (one per phone, own page). */
+const appData = (payload) => (d) => ({
+  type: payload.type || 'alert',
+  title: payload.title || '',
+  body: payload.body || '',
+  tag: payload.tag || '',
+  orderId: payload.orderId || '',
+  repeat: payload.repeat ? '1' : '',
+  url: urlFor(d.role, payload),
+  role: d.role,
+  sentAt: String(Date.now()),
+});
+
+/**
+ * Sends an alert to staff phones: browsers / installed web app (Web Push) and the Android staff
+ * app (FCM). `filter` narrows Web Push, `fcmFilter` narrows the app; null skips that channel.
+ * By default the app gets the same filter unless it names a browser endpoint.
+ */
+async function sendToStaff(payload, { roles = ROLES, filter = {}, fcmFilter } = {}) {
+  const appFilter = fcmFilter !== undefined ? fcmFilter : (filter && filter.endpoint ? null : filter);
+  const empty = { devices: 0, sent: 0, errors: [] };
+  const [web, app] = await Promise.all([
+    filter === null ? Promise.resolve(empty) : sendWeb(payload, roles, filter).catch((err) => ({ ...empty, failed: err })),
+    appFilter === null ? Promise.resolve(empty) : fcm.sendToDevices(appData(payload), { roles, filter: appFilter }).catch((err) => ({ ...empty, errors: [{ ok: false, error: err.message }] })),
+  ]);
+  // Web Push not set up and no app phone reached either: report the readable setup error.
+  if (web.failed && !app.devices) throw web.failed;
+  return {
+    devices: web.devices + app.devices,
+    sent: web.sent + app.sent,
+    errors: [...web.errors, ...app.errors],
+    web: { devices: web.devices, sent: web.sent },
+    app: { devices: app.devices, sent: app.sent, notConfigured: Boolean(app.notConfigured) },
+  };
 }
 
 // Repeat the alert while nobody has accepted the order, so a locked phone keeps ringing
@@ -159,13 +196,22 @@ function notifyNewOrder(order, { stillPending } = {}) {
     attempt += 1;
     try {
       if (!(await check())) return;
-      await sendToStaff(newOrderPayload(order, attempt));
+      await sendToStaff({ ...newOrderPayload(order, attempt), repeat: true });
     } catch (err) {
       console.warn('[push] repeat alert failed:', err.message);
     }
     if (attempt < REPEAT_COUNT) setTimeout(again, REPEAT_SECONDS * 1000).unref?.();
   };
   setTimeout(again, REPEAT_SECONDS * 1000).unref?.();
+}
+
+/**
+ * Someone accepted (or cancelled) the order: stop the looping alarm on every Android app phone.
+ * Fire and forget.
+ */
+function notifyOrderHandled(order) {
+  fcm.sendToDevices({ type: 'order-handled', orderId: order._id.toString(), status: order.orderStatus || '' })
+    .catch((err) => console.warn('[push] order-handled message failed:', err.message));
 }
 
 async function status(user, endpoint) {
@@ -181,4 +227,4 @@ async function status(user, endpoint) {
   };
 }
 
-module.exports = { ROLES, publicKey, subscribe, unsubscribe, renew, sendToStaff, sendOne, notifyNewOrder, status, vapidSubject };
+module.exports = { ROLES, publicKey, subscribe, unsubscribe, renew, sendToStaff, sendOne, notifyNewOrder, notifyOrderHandled, status, vapidSubject };

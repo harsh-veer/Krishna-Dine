@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KD Staff</string>
+    <string name="setup_title">Alarm setup</string>
+    <string name="channel_alarm">New order alarm</string>
+    <string name="channel_alarm_desc">Rings like an alarm clock for every new order until it is accepted.</string>
+    <string name="channel_fallback">New order alarm (backup)</string>
+    <string name="channel_fallback_desc">Used when the phone blocks the main alarm. Plays the alarm tone repeatedly.</string>
+</resources>
