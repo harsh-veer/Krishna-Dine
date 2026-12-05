@@ -186,11 +186,19 @@ async function staffPage(browser, email, vp, url) {
 
     // Second customer rates from the order page in Hindi, after the bill is ready (rating box at the top).
     const p2 = await cctx.newPage();
-    await p2.goto(`http://localhost:5173/order/o2?t=track-o2`);
+    await p2.goto('http://localhost:5173/');
+    await p2.evaluate(() => localStorage.setItem('kd_my_orders', JSON.stringify([
+      { id: 'o2', token: 'track-o2', tableToken: 'tbl7', orderNumber: 'KD-20261205-015', createdAt: new Date().toISOString() },
+      { id: 'old1', token: 'x', tableToken: 'tbl7', orderNumber: 'KD261201-007', createdAt: '2026-12-01T13:35:00Z' },
+    ])));
+    await p2.goto('http://localhost:5173/order/o2');
     await p2.click('[data-testid=lang-toggle] button:nth-child(2)');
     await p2.waitForSelector('[data-testid=feedback-card]');
     ok((await p2.textContent('[data-testid=feedback-card]')).includes('बिल तैयार'), 'order page shows the Hindi "bill is ready, rate the food" box');
     await p2.screenshot({ path: path.join(out, 'rating-10-order-page-hindi.png') });
+    const body2 = await p2.textContent('body');
+    ok(!body2.includes('KD261201-007') && !body2.includes('पिछले ऑर्डर') && !body2.includes('Earlier orders'), 'order page no longer lists earlier orders from this table');
+    ok(body2.includes('कुछ और ऑर्डर करें'), '"Order something else" button is still there');
     await p2.click('[data-testid=star-2]');
     ok((await p2.textContent('[data-testid=feedback-card]')).includes('वैकल्पिक'), 'comment box appears after the stars, marked optional (Hindi)');
     await p2.screenshot({ path: path.join(out, 'rating-12-comment-optional-hindi.png') });

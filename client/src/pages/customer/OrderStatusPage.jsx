@@ -89,7 +89,6 @@ export default function OrderStatusPage() {
   const rateable = !cancelled && (order.orderStatus === 'served' || order.billReady);
   const rate = async (body) => apply(await publicApi.feedback(order.id, token, body));
   const menuLink = entry?.tableToken ? `/menu/${entry.tableToken}` : null;
-  const others = myOrders.all().filter((o) => o.tableToken === entry?.tableToken && o.id !== orderId).slice(0, 5);
 
   return (
     <div className="mx-auto min-h-screen max-w-lg bg-poster pb-10">
@@ -182,20 +181,6 @@ export default function OrderStatusPage() {
           <Link to={menuLink} className="mt-4 block">
             <Button variant="secondary" size="lg" className="w-full" icon={Plus}>{t('order.another')}</Button>
           </Link>
-        )}
-
-        {others.length > 0 && (
-          <div className="mt-6">
-            <h3 className="mb-2 text-sm font-bold text-brand-900/60">{t('order.earlier')}</h3>
-            <div className="space-y-2">
-              {others.map((o) => (
-                <Link key={o.id} to={`/order/${o.id}`} className="card flex items-center justify-between px-4 py-3 text-sm hover:shadow-lift">
-                  <span className="font-mono font-bold">{o.orderNumber}</span>
-                  <span className="text-brand-900/50">{formatTime(o.createdAt)}</span>
-                </Link>
-              ))}
-            </div>
-          </div>
         )}
       </div>
     </div>
