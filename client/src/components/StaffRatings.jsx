@@ -41,7 +41,7 @@ export function OrderRatingBadge({ feedback, className = '' }) {
  * and a pop-up the moment a customer rates (live over Socket.IO, refetched after every reconnect).
  * `tone="dark"` for the brown kitchen/waiter header, `tone="floating"` for the admin pages.
  */
-export default function StaffRatings({ tone = 'dark', orderLink }) {
+export default function StaffRatings({ tone = 'dark', orderLink, allLink }) {
   const [ratings, setRatings] = useState([]);
   const [open, setOpen] = useState(false);
   const seen = useRef(new Set());
@@ -94,9 +94,9 @@ export default function StaffRatings({ tone = 'dark', orderLink }) {
       <button type="button" onClick={() => setOpen(true)} className={`inline-flex items-center gap-1.5 rounded-xl text-sm font-bold ${style}`} data-testid="ratings-button" title="Today's food ratings">
         <Star className="h-4 w-4 fill-gold-400 text-gold-400" />
         {count ? (
-          <span data-testid="ratings-summary">{average} <span className="font-semibold opacity-70">({count})</span></span>
+          <span data-testid="ratings-summary">{tone === 'floating' ? 'Ratings today ' : ''}{average} <span className="font-semibold opacity-70">({count})</span></span>
         ) : (
-          <span className="opacity-80">Ratings</span>
+          <span className="opacity-80">{tone === 'floating' ? 'Ratings today' : 'Ratings'}</span>
         )}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Today's food ratings · आज की रेटिंग" description={count ? `Average ${average} out of 5 from ${count} customer${count === 1 ? '' : 's'}` : undefined}>
@@ -125,6 +125,11 @@ export default function StaffRatings({ tone = 'dark', orderLink }) {
               </li>
             ))}
           </ul>
+        )}
+        {allLink && (
+          <Link to={allLink} onClick={() => setOpen(false)} className="mt-3 block text-center text-sm font-semibold text-brand-800 hover:underline" data-testid="ratings-all-link">
+            See all ratings (last 7 and 30 days)
+          </Link>
         )}
       </Modal>
     </>

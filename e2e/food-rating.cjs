@@ -65,9 +65,12 @@ const server = http.createServer((req, res) => {
     if (p === '/auth/login') { const user = users[json.email]; return okd({ token: `tk-${user.role}`, user: { ...user, email: json.email }, mustChangePassword: false }); }
     if (p === '/auth/me') { const role = (req.headers.authorization || '').split('tk-')[1]; const e = Object.keys(users).find((k) => users[k].role === role); return okd({ user: { ...users[e], email: e }, mustChangePassword: false }); }
     if (p === '/orders' && req.method === 'GET') return okd(orders, { meta: { page: 1, limit: 200, total: orders.length, pages: 1 } });
-    if (p === '/orders/ratings/today') {
+    if (p === '/orders/ratings/today' || p === '/orders/ratings') {
+      if (p === '/orders/ratings' && req.headers.authorization !== 'Bearer tk-admin') return send(403, { success: false, error: { message: 'Forbidden' } });
       const list = orders.filter((o) => o.feedback).sort((a, b) => new Date(b.feedback.at) - new Date(a.feedback.at)).map(toRating);
-      return okd({ count: list.length, average: list.length ? Math.round((list.reduce((s, r) => s + r.rating, 0) / list.length) * 10) / 10 : null, ratings: list });
+      const breakdown = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+      list.forEach((r) => { breakdown[r.rating] += 1; });
+      return okd({ days: Number(u.searchParams.get('days') || 1), count: list.length, breakdown, average: list.length ? Math.round((list.reduce((s, r) => s + r.rating, 0) / list.length) * 10) / 10 : null, ratings: list });
     }
     if (p === `/public/bills/${BILL_TOKEN}`) { const o = byId('o1'); return okd({ restaurant, bill: { ...pub(o), invoiceNumber: o.invoiceNumber, billGeneratedAt: o.billGeneratedAt } }); }
     if (p === `/public/bills/${BILL_TOKEN}/feedback`) { const o = byId('o1'); const err = rate(o, json); return err ? send(err.status, err.json) : okd({ feedback: o.feedback }); }
@@ -199,6 +202,22 @@ async function staffPage(browser, email, vp, url) {
     await admin.click('[data-testid=ratings-button]');
     await admin.waitForSelector('[data-testid=ratings-list]');
     await admin.screenshot({ path: path.join(out, 'rating-11-owner-list.png') });
+
+    // Owner: Food ratings page from the sidebar, and comments on the Orders list.
+    await admin.keyboard.press('Escape');
+    await admin.getByRole('link', { name: 'Food ratings' }).first().click();
+    await admin.waitForURL(/\/admin\/ratings$/);
+    await admin.waitForSelector('[data-testid=rating-row]');
+    ok((await admin.locator('[data-testid=rating-row]').count()) === 3, 'owner Food ratings page (sidebar) lists all 3 ratings');
+    const pageText = await admin.textContent('[data-testid=ratings-page-list]');
+    ok(pageText.includes('Chowmein thoda thanda tha') && pageText.includes('loved the lassi') && pageText.includes('Dosa was crisp'), 'owner sees every comment on the Food ratings page');
+    ok((await admin.textContent('[data-testid=ratings-average]')).includes('3.7'), 'owner sees the average 3.7 / 5');
+    await admin.screenshot({ path: path.join(out, 'rating-13-owner-ratings-page.png'), fullPage: true });
+    await admin.goto('http://localhost:5173/admin/orders');
+    await admin.waitForSelector('[data-testid=row-rating]');
+    const rows = await admin.locator('[data-testid=row-rating]').allTextContents();
+    ok(rows.some((t) => t.includes('5/5') && t.includes('loved the lassi')), 'owner Orders list shows stars, 5/5 and the comment');
+    await admin.screenshot({ path: path.join(out, 'rating-14-owner-orders-list.png') });
 
     const errs = [kitchen, waiter, admin, phone].flatMap((x) => x.errors);
     ok(errs.length === 0, `no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, ChefHat, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, QrCode, ReceiptText, Settings, UtensilsCrossed, Users, X } from 'lucide-react';
+import { BarChart3, ChefHat, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, QrCode, ReceiptText, Settings, Star, UtensilsCrossed, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
 import StaffRatings from '../components/StaffRatings';
@@ -8,6 +8,7 @@ import StaffRatings from '../components/StaffRatings';
 const NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/admin/orders', label: 'Orders & billing', icon: ReceiptText },
+  { to: '/admin/ratings', label: 'Food ratings', icon: Star },
   { to: '/admin/menu', label: 'Menu', icon: UtensilsCrossed },
   { to: '/admin/tables', label: 'Tables & QR', icon: QrCode },
   { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
@@ -91,7 +92,7 @@ export default function AdminLayout() {
       <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
         <Outlet />
       </main>
-      <StaffRatings tone="floating" orderLink={(id) => `/admin/orders/${id}`} />
+      <StaffRatings tone="floating" orderLink={(id) => `/admin/orders/${id}`} allLink="/admin/ratings" />
     </div>
   );
 }

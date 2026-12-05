@@ -78,6 +78,12 @@ exports.ratingsToday = async (_req, res) => {
   res.json({ success: true, data: await ratings.todaysRatings() });
 };
 
+/** Owner's Food ratings page: today, last 7 or last 30 days. */
+exports.ratings = async (req, res) => {
+  const days = [1, 7, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
+  res.json({ success: true, data: await ratings.ratingsForDays(days, 500) });
+};
+
 /** Admin places an order on behalf of a table (walk-in, phone or a customer who cannot scan). */
 exports.createByStaff = async (req, res) => {
   const { tableId, ...rest } = req.body;

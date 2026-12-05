@@ -591,6 +591,10 @@ test('food rating from the bill link: once, pushed live to kitchen and admin, li
   assert.equal(today.status, 200);
   assert.ok(today.data.data.ratings.some((r) => r.id === id && r.comment === 'Dal was great'));
   assert.ok(today.data.data.count >= 1);
+  assert.equal((await api('GET', '/orders/ratings?days=30', { token: kitchenToken })).status, 403, 'ratings page is owner/admin only');
+  const month = await api('GET', '/orders/ratings?days=30', { token: adminToken });
+  assert.equal(month.status, 200);
+  assert.ok(month.data.data.breakdown[4] >= 1);
 });
 
 test('customer game: token needed, server keeps the cards, one play, discount lands on the bill', async () => {

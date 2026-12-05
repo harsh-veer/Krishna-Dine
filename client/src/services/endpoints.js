@@ -55,6 +55,7 @@ export const orderApi = {
   list: (params) => api.get('/orders', { params }).then((r) => r.data),
   get: (id) => unwrap(api.get(`/orders/${id}`)),
   ratingsToday: () => unwrap(api.get('/orders/ratings/today')),
+  ratings: (days) => unwrap(api.get('/orders/ratings', { params: { days } })),
   byTable: (tableId, params) => unwrap(api.get(`/orders/table/${tableId}`, { params })),
   setStatus: (id, status, reason) => unwrap(api.patch(`/orders/${id}/status`, { status, reason })),
   bill: (id) => unwrap(api.get(`/orders/${id}/bill`)),

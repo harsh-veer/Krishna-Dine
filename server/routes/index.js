@@ -80,6 +80,7 @@ router.post('/orders', orderLimiter, validate({ body: v.orders.create }), a(orde
 router.post('/orders/admin', authenticate, ORDER_STAFF, validate({ body: v.orders.adminCreate }), a(orders.createByStaff));
 router.get('/orders', authenticate, ALL_STAFF, validate({ query: v.orders.listQuery }), a(orders.list));
 router.get('/orders/ratings/today', authenticate, ALL_STAFF, a(orders.ratingsToday));
+router.get('/orders/ratings', authenticate, ADMIN, a(orders.ratings));
 router.post('/orders/bulk-delete', authenticate, ADMIN, validate({ body: v.orders.bulkDelete }), a(orders.bulkDelete));
 router.post('/orders/purge-old', authenticate, ADMIN, validate({ body: v.orders.purge }), a(orders.purgeOld));
 router.get('/orders/table/:tableId', authenticate, ALL_STAFF, validate({ params: v.orders.tableParams, query: v.orders.tableQuery }), a(orders.byTable));

@@ -112,8 +112,8 @@ export default function DashboardPage() {
             <div className="card mt-6 p-5" data-testid="feedback-summary">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-bold">Customer feedback</h2>
-                  <p className="text-xs text-brand-900/50">Last 30 days</p>
+                  <h2 className="font-bold">Food ratings</h2>
+                  <p className="text-xs text-brand-900/50">Last 30 days · <Link to="/admin/ratings" className="font-semibold text-brand-800 hover:underline" data-testid="dashboard-all-ratings">See all ratings and comments</Link></p>
                 </div>
                 {stats.feedback.count > 0 ? (
                   <div className="flex items-center gap-2">
@@ -124,7 +124,7 @@ export default function DashboardPage() {
                 ) : null}
               </div>
               {stats.feedback.recent.length === 0 ? (
-                <p className="mt-3 text-sm text-brand-900/55">No ratings yet. Customers can rate their meal after it is served.</p>
+                <p className="mt-3 text-sm text-brand-900/55">No ratings yet. Customers can rate the food once it is served or their bill is ready.</p>
               ) : (
                 <ul className="mt-3 divide-y divide-cream-200">
                   {stats.feedback.recent.map((f) => (

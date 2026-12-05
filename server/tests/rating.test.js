@@ -41,7 +41,7 @@ const stub = (rel, exports) => {
 };
 stub('models', { Order });
 stub('sockets/emitter', { emitOrderEvent: (event, order, extra) => emitted.push({ event, order, extra }) });
-const { submitRating, todaysRatings } = require('../services/ratingService');
+const { submitRating, todaysRatings, ratingsForDays } = require('../services/ratingService');
 
 const order = (over = {}) => ({
   _id: 'o' + Math.random().toString(36).slice(2, 8), orderNumber: 'KD-0007', tableNumber: '04', customerName: 'Ravi',
@@ -91,4 +91,8 @@ test("today's ratings: newest first with the average", async () => {
   assert.equal(r.count, 2);
   assert.equal(r.average, 3.5);
   assert.deepEqual(r.ratings.map((x) => x.id), ['b', 'a']);
+  assert.deepEqual(r.breakdown, { 1: 0, 2: 1, 3: 0, 4: 0, 5: 1 });
+  const week = await ratingsForDays(7);
+  assert.equal(week.count, 3);
+  assert.equal(week.average, 2.7);
 });

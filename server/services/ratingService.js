@@ -2,7 +2,7 @@
 const { Order } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { emitOrderEvent } = require('../sockets/emitter');
-const { dayRange } = require('../utils/dates');
+const { dayRange, addDays } = require('../utils/dates');
 
 /**
  * A customer can rate the food once: after the order is served, or as soon as the bill is ready
@@ -43,17 +43,26 @@ function toRating(o) {
   };
 }
 
-/** Today's ratings (IST day of the rating), newest first, for the staff screens. No money is included. */
-async function todaysRatings() {
+/**
+ * Ratings given in the last `days` IST days (1 = today), newest first. No money is included.
+ * `breakdown[n]` = how many customers gave n stars.
+ */
+async function ratingsForDays(days = 1, limit = 100) {
   const { start, end } = dayRange();
-  const orders = await Order.find({ 'feedback.rating': { $exists: true }, 'feedback.at': { $gte: start, $lt: end } })
+  const from = addDays(start, -(Math.max(1, days) - 1));
+  const orders = await Order.find({ 'feedback.rating': { $exists: true }, 'feedback.at': { $gte: from, $lt: end } })
     .sort({ 'feedback.at': -1 })
-    .limit(100)
+    .limit(limit)
     .select('orderNumber tableNumber customerName items feedback');
   const list = orders.map(toRating);
   const count = list.length;
   const average = count ? Math.round((list.reduce((s, r) => s + r.rating, 0) / count) * 10) / 10 : null;
-  return { count, average, ratings: list };
+  const breakdown = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  list.forEach((r) => { breakdown[r.rating] += 1; });
+  return { days, count, average, breakdown, ratings: list };
 }
 
-module.exports = { submitRating, todaysRatings, toRating };
+/** Today's ratings for the staff screens. */
+const todaysRatings = () => ratingsForDays(1);
+
+module.exports = { submitRating, todaysRatings, ratingsForDays, toRating };

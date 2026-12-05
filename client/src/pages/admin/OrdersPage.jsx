@@ -207,7 +207,7 @@ export default function OrdersPage() {
                     <td className="px-3 py-3 font-semibold">{o.tableNumber}</td>
                     <td className="px-3 py-3">{o.customerName}<div className="text-xs text-brand-900/50">{o.customerPhone}</div></td>
                     <td className="px-3 py-3 text-brand-900/70">{formatDateTime(o.createdAt)}</td>
-                    <td className="px-3 py-3"><StatusBadge status={o.orderStatus} />{o.feedback && <div className="mt-1 text-xs font-bold text-gold-600" title={o.feedback.comment || 'Customer food rating'} data-testid="row-rating">{'★'.repeat(o.feedback.rating)}{'☆'.repeat(5 - o.feedback.rating)}</div>}</td>
+                    <td className="px-3 py-3"><StatusBadge status={o.orderStatus} />{o.feedback && <div className="mt-1 max-w-[220px] text-xs" data-testid="row-rating"><span className="font-bold text-gold-600">{'★'.repeat(o.feedback.rating)}{'☆'.repeat(5 - o.feedback.rating)}</span> <span className="font-bold">{o.feedback.rating}/5</span>{o.feedback.comment && <span className="block truncate text-brand-900/70" title={o.feedback.comment}>“{o.feedback.comment}”</span>}</div>}</td>
                     <td className="px-3 py-3"><PaymentBadge status={o.paymentStatus} />{o.paymentMethod && <span className="ml-1 text-xs text-brand-900/50">{PAYMENT_LABEL[o.paymentMethod]}</span>}</td>
                     <td className="px-5 py-3 text-right font-bold tabular-nums">{formatINR(o.totalAmount)}{o.discount > 0 && <div className="text-xs font-semibold text-gold-600" title="Customer won this discount in the game">−{o.discountRate}% game</div>}</td>
                     <td className="py-3 pr-5 text-right">

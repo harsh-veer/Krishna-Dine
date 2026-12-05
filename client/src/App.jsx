@@ -29,6 +29,7 @@ const TablesPage = lazy(() => import('./pages/admin/TablesPage'));
 const QrPrintPage = lazy(() => import('./pages/admin/QrPrintPage'));
 const StaffPage = lazy(() => import('./pages/admin/StaffPage'));
 const ReportsPage = lazy(() => import('./pages/admin/ReportsPage'));
+const RatingsPage = lazy(() => import('./pages/admin/RatingsPage'));
 const SettingsPage = lazy(() => import('./pages/admin/SettingsPage'));
 
 function OwnerOnly({ children }) {
@@ -73,6 +74,7 @@ export default function App() {
                 <Route path="menu" element={<AdminMenuPage />} />
                 <Route path="tables" element={<TablesPage />} />
                 <Route path="reports" element={<ReportsPage />} />
+                <Route path="ratings" element={<RatingsPage />} />
                 <Route path="staff" element={<OwnerOnly><StaffPage /></OwnerOnly>} />
                 <Route path="settings" element={<SettingsPage />} />
               </Route>
