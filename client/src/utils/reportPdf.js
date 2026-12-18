@@ -1,6 +1,7 @@
 import logoUrl from '../assets/logo.png';
 import { PAYMENT_LABEL } from './format';
 import { saveBlob } from '../services/nativeApp';
+import { dayWiseFileName } from './dayWiseReport';
 
 // Brown theme colours (same values as tailwind.config.js), as RGB for jsPDF.
 const BRAND = [92, 54, 38]; // brand-800
@@ -49,15 +50,9 @@ async function loadLogo() {
   }
 }
 
-/** Builds the report PDF (A4 portrait) and returns the jsPDF document. jsPDF is loaded on demand to keep the main bundle small. */
-export async function buildReportPdf(report, restaurant = {}) {
-  const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([import('jspdf'), import('jspdf-autotable'), loadLogo()]);
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+function drawHeader(doc, logo, restaurant) {
   const W = doc.internal.pageSize.getWidth();
   const M = 14;
-  const s = report.summary;
-
-  // Header band
   doc.setFillColor(...BRAND);
   doc.rect(0, 0, W, 34, 'F');
   if (logo) {
@@ -77,6 +72,34 @@ export async function buildReportPdf(report, restaurant = {}) {
   doc.setTextColor(...GOLD.map((c) => Math.min(255, c + 40)));
   doc.setFont('helvetica', 'bold');
   doc.text('KRISHNA DINE', tx, 28);
+}
+
+function drawFooter(doc, note = 'No GST is charged. Cancelled orders are excluded from sales.') {
+  const W = doc.internal.pageSize.getWidth();
+  const M = 14;
+  const pages = doc.getNumberOfPages();
+  const H = doc.internal.pageSize.getHeight();
+  for (let p = 1; p <= pages; p += 1) {
+    doc.setPage(p);
+    doc.setDrawColor(...CREAM_LINE);
+    doc.line(M, H - 12, W - M, H - 12);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(note, M, H - 7);
+    doc.text(`Page ${p} of ${pages}`, W - M, H - 7, { align: 'right' });
+  }
+}
+
+/** Builds the report PDF (A4 portrait) and returns the jsPDF document. jsPDF is loaded on demand to keep the main bundle small. */
+export async function buildReportPdf(report, restaurant = {}) {
+  const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([import('jspdf'), import('jspdf-autotable'), loadLogo()]);
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const W = doc.internal.pageSize.getWidth();
+  const M = 14;
+  const s = report.summary;
+
+  drawHeader(doc, logo, restaurant);
 
   // Title
   let y = 46;
@@ -169,19 +192,7 @@ export async function buildReportPdf(report, restaurant = {}) {
     { columnStyles: right([1, 2]), foot: [['Total', report.paymentMethods.reduce((a, m) => a + m.orders, 0), rs(report.paymentMethods.reduce((a, m) => a + m.amount, 0))]] },
   );
 
-  // Footer on every page
-  const pages = doc.getNumberOfPages();
-  const H = doc.internal.pageSize.getHeight();
-  for (let p = 1; p <= pages; p += 1) {
-    doc.setPage(p);
-    doc.setDrawColor(...CREAM_LINE);
-    doc.line(M, H - 12, W - M, H - 12);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(...MUTED);
-    doc.text('No GST is charged. Cancelled orders are excluded from sales.', M, H - 7);
-    doc.text(`Page ${p} of ${pages}`, W - M, H - 7, { align: 'right' });
-  }
+  drawFooter(doc);
   return doc;
 }
 
@@ -189,4 +200,59 @@ export async function downloadReportPdf(report, restaurant) {
   const doc = await buildReportPdf(report, restaurant);
   if (await saveBlob(doc.output('blob'), reportPdfName(report))) return; // inside the Android staff app
   doc.save(reportPdfName(report));
+}
+
+/** Day-wise report (A4 landscape): one row per day for the chosen dates, with a total row. */
+export async function buildDayWisePdf(r, restaurant = {}) {
+  const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([import('jspdf'), import('jspdf-autotable'), loadLogo()]);
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+  const W = doc.internal.pageSize.getWidth();
+  const M = 14;
+  const t = r.total;
+  drawHeader(doc, logo, restaurant);
+
+  let y = 46;
+  doc.setTextColor(...BRAND_DARK);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(18);
+  doc.text('Day-wise sales report', M, y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(...MUTED);
+  doc.text(`${shortDate(r.from)} to ${shortDate(r.to)}  (${r.rows.length} day${r.rows.length === 1 ? '' : 's'}, India time)`, M, y + 6);
+  const gen = new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+  doc.text(`Generated ${gen}`, W - M, y + 6, { align: 'right' });
+
+  const stars = (d) => (d.rating == null ? '-' : `${d.rating} (${d.ratings})`);
+  autoTable(doc, {
+    startY: y + 12,
+    head: [['Date', 'Orders', 'Cancelled', 'Sales', 'Cash', 'UPI', 'Game discount', 'Collected', 'Outstanding', 'Avg rating']],
+    body: r.rows.map((d) => [longDate(d.date), d.orders, d.cancelled, rs(d.sales), rs(d.cash), rs(d.upi), d.discount ? rs(d.discount) : '-', rs(d.collected), d.outstanding ? rs(d.outstanding) : '-', stars(d)]),
+    foot: [['Total', t.orders, t.cancelled, rs(t.sales), rs(t.cash), rs(t.upi), rs(t.discount), rs(t.collected), rs(t.outstanding), stars(t)]],
+    showFoot: 'lastPage',
+    margin: { left: M, right: M, top: 18, bottom: 18 },
+    theme: 'grid',
+    styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2, textColor: BRAND_DARK, lineColor: CREAM_LINE, lineWidth: 0.2 },
+    headStyles: { fillColor: BRAND, textColor: 255, fontStyle: 'bold', halign: 'right' },
+    alternateRowStyles: { fillColor: [255, 251, 247] },
+    footStyles: { fillColor: CREAM, textColor: BRAND_DARK, fontStyle: 'bold', halign: 'right' },
+    columnStyles: { 0: { halign: 'left', cellWidth: 38 }, ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((c) => [c, { halign: 'right' }])) },
+    didParseCell: (h) => { if (h.column.index === 0) h.cell.styles.halign = 'left'; },
+  });
+  y = doc.lastAutoTable.finalY + 8;
+  if (y > doc.internal.pageSize.getHeight() - 28) { doc.addPage(); y = 20; }
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(...MUTED);
+  doc.text(`Average order: ${rs(t.averageOrder)}.  Avg rating shows stars out of 5 with the number of ratings in brackets.`, M, y);
+
+  drawFooter(doc, 'No GST is charged. Cancelled orders are excluded from sales. Cash and UPI are bills marked paid.');
+  return doc;
+}
+
+export async function downloadDayWisePdf(r, restaurant) {
+  const doc = await buildDayWisePdf(r, restaurant);
+  const name = dayWiseFileName(r, 'pdf');
+  if (await saveBlob(doc.output('blob'), name)) return; // inside the Android staff app
+  doc.save(name);
 }
