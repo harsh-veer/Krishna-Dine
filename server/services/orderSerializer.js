@@ -54,6 +54,7 @@ function toStaffOrder(o) {
     billSharedVia: o.billSharedVia || null,
     billShareError: o.billShareError || '',
     billShareAuto: !!o.billShareAuto,
+    feedbackReply: o.feedbackReply && o.feedbackReply.at ? { kind: o.feedbackReply.kind, at: o.feedbackReply.at, auto: !!o.feedbackReply.auto } : o.feedbackReply && o.feedbackReply.error ? { error: o.feedbackReply.error } : null,
     paidAt: o.paidAt || null,
     closedAt: o.closedAt || null,
     localDate: o.localDate,

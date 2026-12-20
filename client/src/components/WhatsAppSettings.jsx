@@ -20,6 +20,62 @@ function wa_guess(name) {
   return '';
 }
 
+/** Thank-you / apology after a customer rates the food: two templates, threshold and auto-send. */
+function RatingReplies({ form, set, options, check }) {
+  const tplFor = (kind) => form[kind] || { templateName: '', templateLang: 'en', bodyParams: ['name', 'restaurant'], paramNames: [] };
+  const setTpl = (kind, patch) => set(kind, { ...tplFor(kind), ...patch });
+  const fill = (kind) => {
+    const t = check?.[`${kind}Template`];
+    if (!t) return;
+    const guess = ['name', 'restaurant', 'rating', 'comment'];
+    const cur = tplFor(kind).bodyParams || [];
+    setTpl(kind, {
+      bodyParams: t.bodyVars.map((v, i) => (cur.length === t.bodyVars.length && cur[i]) || (t.named && wa_guess(v)) || guess[i] || 'name'),
+      paramNames: t.named ? [...t.bodyVars] : [],
+    });
+  };
+  return (
+    <div className="space-y-3 border-t border-cream-200 pt-4" data-testid="wa-rating-replies">
+      <p className="text-sm font-bold">After a customer rates the food</p>
+      <p className="text-xs text-brand-900/60">Send a thank-you for a good rating or a sorry message for a low one, from the rated order or the Food ratings page. Each needs its own approved template. Leave a name empty to not use it.</p>
+      <Field label="Which ratings get the sorry message">
+        <select className="input" value={form.apologyMax || 3} onChange={(e) => set('apologyMax', Number(e.target.value))} data-testid="wa-apology-max">
+          {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? '1 star' : `1 to ${n} stars`} get sorry; {n + 1}{n + 1 < 5 ? ` to 5` : ''} stars get thank you</option>)}
+        </select>
+      </Field>
+      {[['thanks', 'Thank-you template'], ['apology', 'Sorry (apology) template']].map(([kind, label]) => {
+        const t = tplFor(kind);
+        const named = t.paramNames?.length > 0;
+        return (
+          <div key={kind} className="space-y-2 rounded-xl border border-cream-200 p-3" data-testid={`wa-${kind}`}>
+            <div className="grid grid-cols-[1fr_6.5rem] gap-2">
+              <Field label={label}><Input value={t.templateName} onChange={(e) => setTpl(kind, { templateName: e.target.value.trim().toLowerCase() })} placeholder={kind === 'thanks' ? 'kh_thank_you' : 'kh_sorry'} data-testid={`wa-${kind}-name`} /></Field>
+              <Field label="Language"><Input value={t.templateLang} onChange={(e) => setTpl(kind, { templateLang: e.target.value.trim() })} placeholder="en" /></Field>
+            </div>
+            {(t.bodyParams || []).map((k, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="w-24 shrink-0 font-mono text-xs text-brand-900/70">{`{{${named ? t.paramNames[i] : i + 1}}}`}</span>
+                <select className="input" value={k} onChange={(e) => setTpl(kind, { bodyParams: t.bodyParams.map((x, j) => (j === i ? e.target.value : x)) })} aria-label={`${label} variable ${i + 1}`}>
+                  {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+                {!named && <button type="button" className="rounded-lg p-2 text-brand-900/50 hover:bg-cream-100" onClick={() => setTpl(kind, { bodyParams: t.bodyParams.filter((_, j) => j !== i) })} aria-label="Remove variable"><X className="h-4 w-4" /></button>}
+              </div>
+            ))}
+            <div className="flex flex-wrap gap-2">
+              {!named && <Button size="xs" variant="ghost" icon={Plus} onClick={() => setTpl(kind, { bodyParams: [...(t.bodyParams || []), 'name'] })}>Add variable</Button>}
+              {check?.[`${kind}Template`] && <Button size="xs" variant="secondary" onClick={() => fill(kind)} data-testid={`wa-${kind}-fill`}>Fill slots from template</Button>}
+            </div>
+          </div>
+        );
+      })}
+      <label className="flex items-center gap-2.5 text-sm font-semibold">
+        <Toggle checked={!!form.ratingAuto} onChange={(v) => set('ratingAuto', v)} label="Reply to ratings automatically" />
+        Send it automatically as soon as the customer rates (if they gave a number)
+      </label>
+    </div>
+  );
+}
+
 const BUTTON_TYPE = { URL: 'Website', PHONE_NUMBER: 'Call', QUICK_REPLY: 'Quick reply', COPY_CODE: 'Copy code' };
 
 /**
@@ -82,7 +138,7 @@ function UrlButtons({ form, set, template, billLinkBase }) {
 }
 
 /** Keys a template slot can be filled with (labels come from the server). */
-const FIELDS = ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend'];
+const FIELDS = ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend', 'thanks', 'apology', 'ratingAuto', 'apologyMax'];
 
 /**
  * Owner settings for the WhatsApp Business Cloud API: keys, approved template and how its
@@ -103,7 +159,7 @@ export default function WhatsAppSettings() {
 
   const load = (d) => {
     setData(d);
-    setForm(Object.fromEntries(FIELDS.map((k) => [k, Array.isArray(d[k]) ? [...d[k]] : d[k]])));
+    setForm(Object.fromEntries(FIELDS.map((k) => [k, Array.isArray(d[k]) ? [...d[k]] : d[k] && typeof d[k] === 'object' ? JSON.parse(JSON.stringify(d[k])) : d[k]])));
   };
   useEffect(() => {
     settingsApi.whatsapp().then(load).catch((e) => toast.error(errorMessage(e)));
@@ -122,6 +178,7 @@ export default function WhatsAppSettings() {
       const body = { ...form, ...extra };
       if (token) body.accessToken = token.trim();
       if (!named) body.paramNames = [];
+      for (const k of ['thanks', 'apology']) if (body[k] && !body[k].paramNames?.length) body[k] = { ...body[k], paramNames: [] };
       load(await settingsApi.updateWhatsapp(body));
       setToken('');
       setCheck(null);
@@ -258,6 +315,8 @@ export default function WhatsAppSettings() {
             <Toggle checked={!!form.autoSend} onChange={(v) => set('autoSend', v)} label="Send automatically after payment" />
             Send automatically as soon as payment is recorded (if the customer gave a number)
           </label>
+
+          <RatingReplies form={form} set={set} options={options} check={check} />
         </fieldset>
       )}
 
@@ -285,6 +344,12 @@ export default function WhatsAppSettings() {
               {owner && <Button size="xs" variant="secondary" className="mt-2" onClick={fillFromTemplate} data-testid="wa-fill">Fill slots from template</Button>}
             </div>
           )}
+          {['thanksTemplate', 'apologyTemplate'].map((k) => check[k] && (
+            <div key={k} className="rounded-xl bg-white/70 p-3 text-xs text-brand-900" data-testid={`wa-check-${k}`}>
+              <p className="font-bold">{k === 'thanksTemplate' ? 'Thank-you' : 'Apology'}: {check[k].name} · {check[k].language} · {check[k].status}</p>
+              <p className="mt-1 whitespace-pre-wrap">{check[k].bodyText}</p>
+            </div>
+          ))}
           {check.problems.map((p, i) => <p key={i} className="flex gap-2"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /> {p}</p>)}
           {check.note && <p className="text-xs opacity-80">{check.note}</p>}
           {check.ok && <p className="font-semibold">Everything matches. Send a test to be sure.</p>}

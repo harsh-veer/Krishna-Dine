@@ -32,6 +32,8 @@ const Order = {
     return doc;
   },
   findOne: (q) => ({ select: async () => store.find((d) => matches(d, q)) || null }),
+  findById: async (id) => store.find((d) => d._id === id) || null,
+  async updateOne(q, u) { const d = store.find((x) => matches(x, q)); if (d) Object.assign(d, u.$set); },
   find: (q) => chain(store.filter((d) => matches(d, q)).sort((a, b) => b.feedback.at - a.feedback.at)),
 };
 
@@ -39,7 +41,13 @@ const stub = (rel, exports) => {
   const id = require.resolve(path.join(__dirname, '..', rel));
   require.cache[id] = { id, filename: id, loaded: true, exports };
 };
-stub('models', { Order });
+// WhatsApp settings for the thank-you / apology tests (token encrypted like the real Settings page does).
+let waSettings = {};
+const Settings = {
+  get: async () => ({ restaurantName: 'Krishna Hotel', phone: '' }),
+  findOne: () => ({ select: () => ({ lean: async () => ({ whatsapp: waSettings }) }) }),
+};
+stub('models', { Order, Settings });
 stub('sockets/emitter', { emitOrderEvent: (event, order, extra) => emitted.push({ event, order, extra }) });
 const { submitRating, todaysRatings, ratingsForDays } = require('../services/ratingService');
 
@@ -67,7 +75,7 @@ test('bill ready is enough, rating is saved once and pushed live without money',
   assert.equal(saved.feedback.rating, 4);
   assert.equal(emitted.length, 1);
   assert.equal(emitted[0].event, 'order-rated');
-  assert.deepEqual({ ...emitted[0].extra.rating, at: undefined }, { id: o._id, orderNumber: 'KD-0007', tableNumber: '04', customerName: 'Ravi', items: ['1× Dal Makhani'], rating: 4, comment: 'Tasty', at: undefined });
+  assert.deepEqual({ ...emitted[0].extra.rating, at: undefined }, { id: o._id, orderNumber: 'KD-0007', tableNumber: '04', customerName: 'Ravi', items: ['1× Dal Makhani'], rating: 4, comment: 'Tasty', at: undefined, hasPhone: false, reply: null });
   await assert.rejects(submitRating({ billShareToken: 'tok' }, { rating: 1 }), /already received/);
   assert.equal(o.feedback.rating, 4, 'first rating kept');
 });
@@ -95,4 +103,51 @@ test("today's ratings: newest first with the average", async () => {
   const week = await ratingsForDays(7);
   assert.equal(week.count, 3);
   assert.equal(week.average, 2.7);
+});
+
+test('thank-you / apology: right template by stars, sent once, auto only when turned on', async () => {
+  const wa = require('../services/whatsappService');
+  const { sendRatingReply } = require('../services/ratingService');
+  waSettings = { mode: 'cloud', phoneNumberId: '55', accessToken: wa.encryptSecret('tok'), apologyMax: 3, ratingAuto: false,
+    thanks: { templateName: 'kh_thanks', templateLang: 'en', bodyParams: ['name', 'restaurant'] },
+    apology: { templateName: 'kh_sorry', templateLang: 'en', bodyParams: ['name'] } };
+  const sent = [];
+  const keep = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({ messages: [{ id: 'wamid.x' }] }) }; };
+  try {
+    const low = order({ _id: 'low', customerPhone: '9876543210', invoiceNumber: 'INV/1', feedback: { rating: 2, comment: 'Cold', at: new Date() } });
+    const high = order({ _id: 'high', customerPhone: '9876543211', invoiceNumber: 'INV/2', feedback: { rating: 5, comment: '', at: new Date() } });
+    const nophone = order({ _id: 'np', invoiceNumber: 'INV/3', feedback: { rating: 5, at: new Date() } });
+    store.push(low, high, nophone);
+
+    assert.equal(await sendRatingReply('low', { auto: true }), null, 'auto is off');
+    assert.equal(sent.length, 0);
+    const r = await sendRatingReply('low', {});
+    assert.equal(r.kind, 'apology');
+    assert.equal(sent[0].template.name, 'kh_sorry');
+    assert.equal(sent[0].to, '919876543210');
+    await assert.rejects(sendRatingReply('low', {}), /already sent/);
+    assert.equal(sent.length, 1, 'never twice');
+
+    waSettings.ratingAuto = true;
+    const a = await sendRatingReply('high', { auto: true });
+    assert.equal(a.kind, 'thanks');
+    assert.equal(sent[1].template.name, 'kh_thanks');
+    assert.equal(high.feedbackReply.auto, true);
+    assert.equal(await sendRatingReply('high', { auto: true }), null);
+
+    await assert.rejects(sendRatingReply('np', {}), /did not give a mobile/);
+    const typed = await sendRatingReply('np', { kind: 'apology', phone: '9123456789' });
+    assert.equal(typed.kind, 'apology', 'owner can choose the kind');
+
+    // A failed send is not counted, so the owner can try again.
+    const f = order({ _id: 'f', customerPhone: '9876543212', invoiceNumber: 'INV/4', feedback: { rating: 4, at: new Date() } });
+    store.push(f);
+    globalThis.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 132001, message: 'x' } }) });
+    await assert.rejects(sendRatingReply('f', {}), /no approved template/);
+    assert.equal(f.feedbackReply.at, undefined);
+    assert.match(f.feedbackReply.error, /no approved template/);
+  } finally {
+    globalThis.fetch = keep;
+  }
 });

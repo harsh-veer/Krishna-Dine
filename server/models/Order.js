@@ -75,6 +75,14 @@ const orderSchema = new mongoose.Schema(
     billShareMessageId: { type: String, default: '' },
     billShareError: { type: String, default: '' },
     billShareAuto: { type: Boolean, default: false },
+    // WhatsApp thank-you / apology sent after the rating (once per order).
+    feedbackReply: {
+      kind: { type: String, enum: ['thanks', 'apology'] },
+      at: Date,
+      auto: Boolean,
+      messageId: String,
+      error: String,
+    },
     billGeneratedAt: Date,
     isClosed: { type: Boolean, default: false },
     closedAt: Date,

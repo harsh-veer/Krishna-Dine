@@ -38,6 +38,11 @@ const settingsSchema = new mongoose.Schema(
       // Dynamic URL buttons: which template button (0 = first) and what fills its {{1}}.
       urlButtons: { type: [{ _id: false, index: Number, source: { type: String, enum: ['billToken', 'fixed'] }, fixed: String }], default: undefined },
       autoSend: { type: Boolean, default: false },
+      // After a rating: thank-you (above apologyMax stars) or apology (apologyMax stars or fewer).
+      thanks: { templateName: String, templateLang: String, bodyParams: { type: [String], default: undefined }, paramNames: { type: [String], default: undefined } },
+      apology: { templateName: String, templateLang: String, bodyParams: { type: [String], default: undefined }, paramNames: { type: [String], default: undefined } },
+      ratingAuto: { type: Boolean, default: false },
+      apologyMax: { type: Number, min: 1, max: 4, default: 3 },
       updatedAt: Date,
     },
   },

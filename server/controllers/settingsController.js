@@ -57,6 +57,10 @@ function waView(s, c) {
     headerParam: c.headerParam,
     urlButtons: c.urlButtons,
     autoSend: c.autoSend,
+    thanks: c.thanks,
+    apology: c.apology,
+    ratingAuto: c.ratingAuto,
+    apologyMax: c.apologyMax,
     envLocked: c.envLocked,
     apiVersion: c.apiVersion,
     valueOptions: wa.VALUE_KEYS.map((k) => ({ value: k, label: wa.VALUE_LABELS[k] })),
@@ -74,7 +78,7 @@ exports.updateWhatsApp = async (req, res) => {
   const s = await Settings.findOne({ key: 'restaurant' }).select('+whatsapp.accessToken');
   const b = req.body;
   const w = s.whatsapp || {};
-  for (const k of ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend']) {
+  for (const k of ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend', 'thanks', 'apology', 'ratingAuto', 'apologyMax']) {
     if (b[k] !== undefined) w[k] = b[k];
   }
   if (b.clearToken) {
@@ -86,6 +90,10 @@ exports.updateWhatsApp = async (req, res) => {
   }
   if (w.paramNames && w.paramNames.length && w.bodyParams && w.paramNames.length !== w.bodyParams.length) {
     throw ApiError.badRequest('Each template variable needs a value');
+  }
+  for (const k of ['thanks', 'apology']) {
+    const t = b[k];
+    if (t && t.paramNames && t.paramNames.length && t.paramNames.length !== t.bodyParams.length) throw ApiError.badRequest('Each template variable needs a value');
   }
   if (b.urlButtons !== undefined) w.buttonParam = 'none'; // the list replaces the old single setting
   w.updatedAt = new Date();

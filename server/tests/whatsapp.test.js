@@ -165,3 +165,42 @@ test('Book Now website button gets a fixed {{1}}, Call button sends nothing', as
   const p2 = wa.buildTemplatePayload(c2, { phone91: '1', values: {}, buttonText: 'TOKEN' });
   assert.equal(p2.template.components.find((x) => x.type === 'button').parameters[0].text, 'TOKEN');
 });
+
+test('rating replies: thanks for good stars, apology for low, own template and slots', async () => {
+  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '9', apologyMax: 3,
+    thanks: { templateName: 'kh_thanks', templateLang: 'en', bodyParams: ['name', 'restaurant'] },
+    apology: { templateName: 'kh_sorry', templateLang: 'hi', bodyParams: ['name', 'rating'] } }, { WHATSAPP_TOKEN: 't' });
+  assert.equal(wa.replyKindFor(5, c), 'thanks');
+  assert.equal(wa.replyKindFor(4, c), 'thanks');
+  assert.equal(wa.replyKindFor(3, c), 'apology');
+  assert.equal(wa.replyKindFor(1, c), 'apology');
+  let call;
+  const fake = async (url, opts) => { call = JSON.parse(opts.body); return { ok: true, json: async () => ({ messages: [{ id: 'wamid.r' }] }) }; };
+  const rated = { ...order, feedback: { rating: 2, comment: 'cold' } };
+  const r = await wa.sendRatingReply({ phone91: '919876543210', restaurant, order: rated, kind: 'apology' }, fake, c);
+  assert.equal(r.messageId, 'wamid.r');
+  assert.equal(call.template.name, 'kh_sorry');
+  assert.equal(call.template.language.code, 'hi');
+  assert.deepEqual(call.template.components, [{ type: 'body', parameters: [{ type: 'text', text: 'Ravi' }, { type: 'text', text: '2/5' }] }]);
+  await wa.sendRatingReply({ phone91: '919876543210', restaurant, order: rated, kind: 'thanks' }, fake, c);
+  assert.deepEqual(call.template.components[0].parameters.map((x) => x.text), ['Ravi', 'Krishna Hotel and Restaurant']);
+  const none = wa.buildConfig({ mode: 'cloud', phoneNumberId: '9' }, { WHATSAPP_TOKEN: 't' });
+  await assert.rejects(wa.sendRatingReply({ phone91: '1', restaurant, order: rated, kind: 'thanks' }, fake, none), /No thank-you template/);
+});
+
+test('check setup also checks the thank-you and apology templates', async () => {
+  const tpls = [
+    { name: 'kh_bill', language: 'en', status: 'APPROVED', components: [{ type: 'BODY', text: '{{1}} {{2}} {{3}} {{4}} {{5}}' }] },
+    { name: 'kh_thanks', language: 'en', status: 'APPROVED', components: [{ type: 'BODY', text: 'Thanks {{1}} from {{2}}' }] },
+    { name: 'kh_sorry', language: 'en', status: 'PENDING', components: [{ type: 'BODY', text: 'Sorry {{1}}' }] },
+  ];
+  const fake = async (url) => (url.includes('message_templates') ? { ok: true, json: async () => ({ data: tpls }) } : { ok: true, json: async () => ({ verified_name: 'K', platform_type: 'CLOUD_API' }) });
+  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '1', wabaId: '2', templateName: 'kh_bill', templateLang: 'en', updatedAt: new Date(),
+    thanks: { templateName: 'kh_thanks', templateLang: 'en', bodyParams: ['name', 'restaurant'] },
+    apology: { templateName: 'kh_sorry', templateLang: 'en', bodyParams: ['name', 'restaurant'] } }, { WHATSAPP_TOKEN: 't' });
+  const r = await wa.checkSetup(c, fake);
+  assert.equal(r.thanksTemplate.name, 'kh_thanks');
+  assert.ok(r.problems.some((p) => /Apology template "kh_sorry" is PENDING/.test(p)));
+  assert.ok(r.problems.some((p) => /Apology template has 1 variable/.test(p)));
+  assert.ok(!r.problems.some((p) => /Thank-you/.test(p)));
+});

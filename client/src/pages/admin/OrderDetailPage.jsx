@@ -7,6 +7,7 @@ import { errorMessage, tokenStore } from '../../services/api';
 import { createSocket, ORDER_EVENTS } from '../../services/socket';
 import StatusBadge, { PaymentBadge } from '../../components/StatusBadge';
 import CancelOrderDialog from '../../components/CancelOrderDialog';
+import RatingReply, { useRatingReplySetup } from '../../components/RatingReply';
 import VegMark from '../../components/VegMark';
 import { Badge, Button, ConfirmDialog, Field, Input, Spinner, Toggle } from '../../components/ui';
 import { formatDateTime, formatINR2, formatTime, PAYMENT_LABEL, STATUS_META } from '../../utils/format';
@@ -25,6 +26,7 @@ const METHODS = [
 
 export default function OrderDetailPage() {
   const { id } = useParams();
+  const replySetup = useRatingReplySetup();
   const [bill, setBill] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
@@ -140,6 +142,7 @@ export default function OrderDetailPage() {
               <div className="mt-3 rounded-xl bg-gold-400/15 px-3 py-2 text-sm" data-testid="order-feedback">
                 <span className="font-bold">Customer rating: {'★'.repeat(o.feedback.rating)}{'☆'.repeat(5 - o.feedback.rating)}</span>
                 {o.feedback.comment && <span className="block text-brand-900/75">“{o.feedback.comment}”</span>}
+                <RatingReply orderId={o.id} rating={o.feedback.rating} reply={o.feedbackReply} hasPhone={!!o.customerPhone} setup={replySetup} />
               </div>
             )}
             {o.specialInstructions && (

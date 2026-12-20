@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { MessageSquareText, Star } from 'lucide-react';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { StarRow } from '../../components/StaffRatings';
+import RatingReply, { useRatingReplySetup } from '../../components/RatingReply';
 import { EmptyState, Spinner, Tabs } from '../../components/ui';
 import { orderApi } from '../../services/endpoints';
 import { createSocket } from '../../services/socket';
@@ -18,6 +19,7 @@ const PERIODS = [
 /** Owner's view of every customer food rating: stars, comments, table and dishes. Updates live. */
 export default function RatingsPage() {
   const [days, setDays] = useState(1);
+  const replySetup = useRatingReplySetup();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
@@ -93,6 +95,7 @@ export default function RatingsPage() {
                   <p className="mt-2 text-xs text-brand-900/55">
                     {r.customerName} · <Link to={`/admin/orders/${r.id}`} className="font-mono font-semibold text-brand-800 hover:underline">{r.orderNumber}</Link> · {r.items.join(', ')}
                   </p>
+                  <RatingReply orderId={r.id} rating={r.rating} reply={r.reply} hasPhone={r.hasPhone} setup={replySetup} />
                 </li>
               ))}
             </ul>

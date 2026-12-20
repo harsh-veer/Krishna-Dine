@@ -145,6 +145,7 @@ const orders = {
   tableParams: z.object({ tableId: objectId }),
   tableQuery: z.object({ includeClosed: boolish.optional() }),
   whatsappBill: z.object({ phone: z.string().trim().max(20).optional() }),
+  ratingReply: z.object({ kind: z.enum(['thanks', 'apology']).optional(), phone: z.string().trim().max(20).optional() }),
   gameFlip: z.object({ index: z.number().int().min(0).max(11) }),
   feedback: z.object({ rating: z.number().int().min(1).max(5), comment: trimmed(500).optional().default('') }),
   adminCreate: z.object({
@@ -202,6 +203,13 @@ const users = {
 
 const WA_VALUES = require('../services/whatsappService').VALUE_KEYS;
 
+const REPLY_TPL = z.object({
+  templateName: z.string().trim().max(512).regex(/^[a-z0-9_]*$/, 'Template names use small letters, numbers and _ only'),
+  templateLang: z.string().trim().max(15).regex(/^([A-Za-z]{2,3}(_[A-Za-z]{2,4})?)?$/, 'Language code like en, en_US or hi'),
+  bodyParams: z.array(z.enum(WA_VALUES)).max(20),
+  paramNames: z.array(z.string().trim().regex(/^[a-z0-9_]{1,60}$/)).max(20).optional(),
+});
+
 const settings = {
   update: z.object({
     restaurantName: trimmed(100).min(1).optional(),
@@ -235,6 +243,10 @@ const settings = {
       fixed: z.string().trim().max(200).regex(/^\S*$/, 'The button value cannot have spaces').optional(),
     })).max(10).optional(),
     autoSend: z.boolean().optional(),
+    thanks: REPLY_TPL.optional(),
+    apology: REPLY_TPL.optional(),
+    ratingAuto: z.boolean().optional(),
+    apologyMax: z.coerce.number().int().min(1).max(4).optional(),
   }),
   whatsappTest: z.object({ phone: z.string().trim().min(10).max(20) }),
 };

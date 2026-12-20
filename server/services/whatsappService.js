@@ -102,6 +102,8 @@ const VALUE_LABELS = {
   items: 'Items (short list)',
   payment: 'Payment status',
   phone: 'Restaurant phone',
+  rating: 'Customer rating (4/5)',
+  comment: 'Customer comment',
 };
 const VALUE_KEYS = Object.keys(VALUE_LABELS);
 
@@ -119,6 +121,8 @@ function templateValues({ restaurant, order, link }) {
     items: items.length > 300 ? `${items.slice(0, 297)}...` : items,
     payment: order.paymentStatus === 'paid' ? `Paid by ${PAY[order.paymentMethod] || 'cash'}` : 'Payment pending',
     phone: restaurant.phone || '',
+    rating: order.feedback && order.feedback.rating ? `${order.feedback.rating}/5` : '',
+    comment: (order.feedback && order.feedback.comment) || '',
   };
 }
 
@@ -175,6 +179,10 @@ function buildConfig(db = {}, e = process.env) {
     paramNames: Array.isArray(w.paramNames) ? w.paramNames.filter(Boolean) : [],
     headerParam: w.headerParam || 'none',
     urlButtons: normalizeUrlButtons(w),
+    thanks: replyTemplate(w.thanks),
+    apology: replyTemplate(w.apology),
+    ratingAuto: !!w.ratingAuto,
+    apologyMax: Math.max(1, Math.min(4, Number(w.apologyMax) || 3)),
     autoSend: !!w.autoSend,
     envLocked: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WABA_ID', 'WHATSAPP_MODE'].filter((k) => String(e[k] || '').trim() && (k !== 'WHATSAPP_MODE' || String(e[k]).toLowerCase() === 'cloud')),
   };
@@ -195,6 +203,35 @@ function normalizeUrlButtons(w = {}) {
     .map((b) => ({ index: Math.max(0, Math.min(9, Number(b.index) || 0)), source: b.source === 'fixed' ? 'fixed' : 'billToken', fixed: String(b.fixed || '').trim() }))
     .filter((b) => !seen.has(b.index) && seen.add(b.index))
     .sort((a, b) => a.index - b.index);
+}
+
+/** Thank-you / apology template settings (sent after a customer rates the food). */
+const DEFAULT_REPLY_PARAMS = ['name', 'restaurant'];
+function replyTemplate(t = {}) {
+  const x = t || {};
+  return {
+    templateName: String(x.templateName || '').trim(),
+    templateLang: String(x.templateLang || 'en').trim(),
+    bodyParams: Array.isArray(x.bodyParams) ? [...x.bodyParams] : [...DEFAULT_REPLY_PARAMS],
+    paramNames: Array.isArray(x.paramNames) ? x.paramNames.filter(Boolean) : [],
+  };
+}
+
+/** Which reply a rating gets: apology for 1..apologyMax stars, thanks above. */
+function replyKindFor(rating, c) {
+  return Number(rating) <= c.apologyMax ? 'apology' : 'thanks';
+}
+
+/** Sends the thanks or apology template. Same Graph call as the bill, no header or buttons. */
+async function sendRatingReply({ phone91, restaurant, order, kind }, fetchImpl = globalThis.fetch, config) {
+  const c = config || cloudConfig();
+  const t = c[kind];
+  if (!t || !t.templateName) throw new Error(`WhatsApp API: No ${kind === 'thanks' ? 'thank-you' : 'apology'} template set in Settings.`);
+  const tc = { ...c, template: t.templateName, lang: t.templateLang, bodyParams: t.bodyParams, paramNames: t.paramNames, headerParam: 'none', urlButtons: [] };
+  const values = templateValues({ restaurant, order, link: '' });
+  const body = buildTemplatePayload(tc, { phone91, values });
+  const data = await graph(c, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body, fetchImpl });
+  return { messageId: data.messages && data.messages[0] && data.messages[0].id };
 }
 
 /** Sync, environment-only view (kept for old callers and tests). */
@@ -352,6 +389,11 @@ async function checkSetup(c, fetchImpl = globalThis.fetch) {
       const r = await graph(c, `${encodeURIComponent(c.wabaId)}/message_templates?fields=name,status,language,category,components,parameter_format&limit=100`, { fetchImpl });
       const list = (r.data || []).map(analyseTemplate);
       out.templates = list.filter((t) => t.status === 'APPROVED').map((t) => ({ name: t.name, language: t.language, category: t.category }));
+      for (const [kind, label] of [['thanks', 'Thank-you'], ['apology', 'Apology']]) {
+        const r = checkReplyTemplate(list, c[kind], label);
+        out[`${kind}Template`] = r.template;
+        problems.push(...r.problems);
+      }
       const t = list.find((x) => x.name === c.template && x.language === c.lang) || null;
       out.template = t;
       if (!t) {
@@ -385,8 +427,25 @@ async function checkSetup(c, fetchImpl = globalThis.fetch) {
   return out;
 }
 
+/** Problems with a thanks/apology template, given the account's template list. */
+function checkReplyTemplate(list, t, label) {
+  const problems = [];
+  if (!t.templateName) return { template: null, problems };
+  const found = list.find((x) => x.name === t.templateName && x.language === t.templateLang) || null;
+  if (!found) {
+    const other = list.filter((x) => x.name === t.templateName);
+    problems.push(other.length ? `${label} template "${t.templateName}" exists in ${other.map((x) => x.language).join(', ')}, not "${t.templateLang}".` : `No ${label.toLowerCase()} template named "${t.templateName}" in this account.`);
+    return { template: null, problems };
+  }
+  if (found.status !== 'APPROVED') problems.push(`${label} template "${found.name}" is ${found.status}, not APPROVED yet.`);
+  if (found.bodyVars.length !== t.bodyParams.length) problems.push(`${label} template has ${found.bodyVars.length} variable(s) but ${t.bodyParams.length} are filled in.`);
+  if (found.named && t.paramNames.join(',') !== found.bodyVars.join(',')) problems.push(`${label} template uses named variables. Use "Fill slots" for it.`);
+  if (['IMAGE', 'VIDEO', 'DOCUMENT', 'LOCATION'].includes(found.headerFormat) || found.headerHasVar || found.buttons.some((b) => b.dynamic)) problems.push(`${label} template must have no header variable, media header or {{1}} button.`);
+  return { template: found, problems };
+}
+
 module.exports = {
   normalizeIndianMobile, newShareToken, isShareToken, billUrl, buildBillMessage, waLink,
   VALUE_KEYS, VALUE_LABELS, DEFAULT_BODY_PARAMS, templateValues, cleanParam, encryptSecret, decryptSecret,
-  buildConfig, normalizeUrlButtons, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, analyseTemplate, checkSetup,
+  buildConfig, normalizeUrlButtons, replyTemplate, replyKindFor, sendRatingReply, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, analyseTemplate, checkSetup,
 };

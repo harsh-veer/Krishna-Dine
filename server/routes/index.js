@@ -104,6 +104,7 @@ router.delete('/orders/:id', authenticate, ADMIN, validate({ params: v.idParams 
 router.get('/orders/:id/bill', authenticate, ADMIN, validate({ params: v.idParams }), a(orders.getBill));
 router.post('/orders/:id/bill', authenticate, ADMIN, validate({ params: v.idParams, body: v.orders.bill }), a(orders.generateBill));
 router.post('/orders/:id/payments', authenticate, ADMIN, validate({ params: v.idParams, body: v.orders.payment }), a(orders.recordPayment));
+router.post('/orders/:id/rating-reply', authenticate, ADMIN, validate({ params: v.idParams, body: v.orders.ratingReply }), a(orders.sendRatingReply));
 router.post('/orders/:id/whatsapp', authenticate, ADMIN, validate({ params: v.idParams, body: v.orders.whatsappBill }), a(orders.sendBillWhatsApp));
 router.post('/orders/:id/close', authenticate, ADMIN, validate({ params: v.idParams }), a(orders.close));
 

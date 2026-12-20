@@ -407,3 +407,15 @@ with a URL button "View bill" -> `https://<your site>/bill/{{1}}`. Slots: Custom
 If a send fails (expired token, template mismatch, number not on WhatsApp) the order page says why in plain words and offers the normal WhatsApp link instead. Server changes need a Render redeploy; client changes a Vercel rebuild.
 
 Tests: `node --test server/tests/whatsapp.test.js` and `PW_CHROMIUM=/usr/bin/google-chrome node e2e/whatsapp-cloud.cjs` (mock API, Vite on :5173).
+
+### Thank-you or sorry message after a rating
+
+When a customer rates the food, the owner can send a WhatsApp thank-you (good rating) or sorry message (low rating) from the **Food ratings** page or the order page. The suggested one (by stars) is the green button; the other is next to it in case you disagree. Each order gets at most one such message; a failed send can be retried.
+
+Setup in **Settings > WhatsApp bill > After a customer rates the food**: choose which stars get the sorry message (default 1 to 3), enter the two approved template names and languages, press **Check setup** and **Fill slots from template**, then Save. Values available for the variables include Customer name, Restaurant name, Customer rating (e.g. 2/5) and Customer comment. Optional: **Send it automatically as soon as the customer rates**. Needs the customer's mobile number on the order.
+
+Suggested templates (category Utility, English `en`, no header or buttons with variables):
+- Thank you, `kh_thank_you`: `Thank you {{1}} for rating your meal at {{2}}! We are happy you enjoyed it and look forward to serving you again.`
+- Sorry, `kh_sorry`: `Dear {{1}}, we are sorry your meal at {{2}} was not up to the mark today. Your feedback has been shared with our kitchen, and we would love to make it right on your next visit.`
+
+Test: `PW_CHROMIUM=/usr/bin/google-chrome node e2e/rating-reply.cjs` (mock API, Vite on :5173) and `node --test server/tests/rating.test.js`.

@@ -122,6 +122,10 @@ exports.recordPayment = async (req, res) => {
   res.status(201).json({ success: true, data: await billing.recordPayment(req.params.id, req.body, req.user) });
 };
 
+exports.sendRatingReply = async (req, res) => {
+  res.json({ success: true, data: await ratings.sendRatingReply(req.params.id, req.body || {}) });
+};
+
 exports.sendBillWhatsApp = async (req, res) => {
   res.json({ success: true, data: await billing.shareBillOnWhatsApp(req.params.id, req.body || {}) });
 };
