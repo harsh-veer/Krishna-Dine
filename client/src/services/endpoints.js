@@ -94,6 +94,10 @@ export const userApi = {
 export const settingsApi = {
   get: () => unwrap(api.get('/settings')),
   update: (body) => unwrap(api.put('/settings', body)),
+  whatsapp: () => unwrap(api.get('/settings/whatsapp')),
+  updateWhatsapp: (body) => unwrap(api.put('/settings/whatsapp', body)),
+  checkWhatsapp: () => unwrap(api.post('/settings/whatsapp/check', {})),
+  testWhatsapp: (phone) => unwrap(api.post('/settings/whatsapp/test', { phone })),
 };
 
 export const pushApi = {

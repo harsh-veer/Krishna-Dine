@@ -200,6 +200,8 @@ const users = {
   resetPassword: z.object({ password }),
 };
 
+const WA_VALUES = require('../services/whatsappService').VALUE_KEYS;
+
 const settings = {
   update: z.object({
     restaurantName: trimmed(100).min(1).optional(),
@@ -216,6 +218,22 @@ const settings = {
       .optional()
       .refine((v) => !v || /^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(v), 'Enter a valid UPI ID like restaurant@upi'),
   }),
+  whatsapp: z.object({
+    mode: z.enum(['link', 'cloud']).optional(),
+    phoneNumberId: z.string().trim().regex(/^\d{0,25}$/, 'Phone number ID is digits only').optional(),
+    wabaId: z.string().trim().regex(/^\d{0,25}$/, 'Business Account ID is digits only').optional(),
+    accessToken: z.string().trim().max(1000).regex(/^[A-Za-z0-9_.|-]*$/, 'That does not look like an access token').optional(),
+    clearToken: z.boolean().optional(),
+    templateName: z.string().trim().min(1).max(512).regex(/^[a-z0-9_]+$/, 'Template names use small letters, numbers and _ only').optional(),
+    templateLang: z.string().trim().min(2).max(15).regex(/^[A-Za-z]{2,3}(_[A-Za-z]{2,4})?$/, 'Language code like en, en_US or hi').optional(),
+    bodyParams: z.array(z.enum(WA_VALUES)).max(20).optional(),
+    paramNames: z.array(z.string().trim().regex(/^[a-z0-9_]{1,60}$/)).max(20).optional(),
+    headerParam: z.enum(['none', ...WA_VALUES]).optional(),
+    buttonParam: z.enum(['none', 'billToken']).optional(),
+    buttonIndex: z.coerce.number().int().min(0).max(9).optional(),
+    autoSend: z.boolean().optional(),
+  }),
+  whatsappTest: z.object({ phone: z.string().trim().min(10).max(20) }),
 };
 
 module.exports = { objectId, idParams, auth, tables, categories, menu, orders, payments, reports, users, settings };

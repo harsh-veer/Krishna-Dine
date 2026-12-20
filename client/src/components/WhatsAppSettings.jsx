@@ -1,0 +1,234 @@
+import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import { CheckCircle2, KeyRound, MessageCircle, Plus, Save, Search, Send, TriangleAlert, X } from 'lucide-react';
+import { Button, Field, Input, Spinner, Toggle } from './ui';
+import { settingsApi } from '../services/endpoints';
+import { errorMessage } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+
+/** For named template variables ({{customer_name}}), guess the value from the name. */
+function wa_guess(name) {
+  const n = String(name).toLowerCase();
+  if (/name|customer|guest/.test(n) && !/restaurant|hotel/.test(n)) return 'name';
+  if (/restaurant|hotel|business/.test(n)) return 'restaurant';
+  if (/bill|invoice|number|no/.test(n)) return 'bill';
+  if (/total|amount|price|rs|rupee/.test(n)) return 'total';
+  if (/link|url/.test(n)) return 'link';
+  if (/table/.test(n)) return 'table';
+  if (/date|time/.test(n)) return 'date';
+  if (/item|dish|order/.test(n)) return 'items';
+  return '';
+}
+
+/** Keys a template slot can be filled with (labels come from the server). */
+const FIELDS = ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'buttonParam', 'buttonIndex', 'autoSend'];
+
+/**
+ * Owner settings for the WhatsApp Business Cloud API: keys, approved template and how its
+ * variables are filled, automatic sending after payment, "Check setup" and "Send test".
+ */
+export default function WhatsAppSettings() {
+  const { user } = useAuth();
+  const owner = !!user?.isOwner;
+  const [data, setData] = useState(null);
+  const [form, setForm] = useState(null);
+  const [token, setToken] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [check, setCheck] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [testPhone, setTestPhone] = useState('');
+  const [testing, setTesting] = useState(false);
+
+  const load = (d) => {
+    setData(d);
+    setForm(Object.fromEntries(FIELDS.map((k) => [k, Array.isArray(d[k]) ? [...d[k]] : d[k]])));
+  };
+  useEffect(() => {
+    settingsApi.whatsapp().then(load).catch((e) => toast.error(errorMessage(e)));
+  }, []);
+
+  if (!form) return <div className="card p-5"><Spinner /></div>;
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const locked = (envKey) => data.envLocked?.includes(envKey);
+  const named = form.paramNames?.length > 0;
+  const options = data.valueOptions || [];
+  const dirty = token || FIELDS.some((k) => JSON.stringify(form[k]) !== JSON.stringify(data[k]));
+
+  const save = async (extra = {}) => {
+    setSaving(true);
+    try {
+      const body = { ...form, ...extra };
+      if (token) body.accessToken = token.trim();
+      if (!named) body.paramNames = [];
+      load(await settingsApi.updateWhatsapp(body));
+      setToken('');
+      setCheck(null);
+      toast.success('WhatsApp settings saved');
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runCheck = async () => {
+    setChecking(true);
+    try {
+      setCheck(await settingsApi.checkWhatsapp());
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  /** Use what Meta says the template needs: one slot per variable, the header and the link button. */
+  const fillFromTemplate = () => {
+    const t = check?.template;
+    if (!t) return;
+    const guess = ['name', 'bill', 'total', 'link', 'restaurant', 'date', 'table', 'items', 'payment', 'phone'];
+    // Keep the owner's choices if the count already matches; otherwise start from a sensible order.
+    const keep = (form.bodyParams || []).length === t.bodyVars.length ? form.bodyParams : [];
+    const byName = (v) => wa_guess(v);
+    const bodyParams = t.bodyVars.map((v, i) => keep[i] || (t.named && byName(v)) || guess[i] || 'name');
+    setForm((f) => ({
+      ...f,
+      bodyParams,
+      paramNames: t.named ? [...t.bodyVars] : [],
+      headerParam: t.headerHasVar ? (f.headerParam !== 'none' ? f.headerParam : 'restaurant') : 'none',
+      buttonParam: t.urlButtonIndex >= 0 ? 'billToken' : 'none',
+      buttonIndex: t.urlButtonIndex >= 0 ? t.urlButtonIndex : 0,
+    }));
+    toast.success('Slots filled. Check what goes in each, then Save.');
+  };
+
+  const sendTest = async () => {
+    setTesting(true);
+    try {
+      const r = await settingsApi.testWhatsapp(testPhone.trim());
+      toast.success(`Test bill sent to ${r.phone}. Check that phone.`);
+    } catch (e) {
+      toast.error(errorMessage(e), { duration: 8000 });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const cloud = form.mode === 'cloud';
+  return (
+    <div className="card space-y-4 p-5" data-testid="whatsapp-settings">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="flex items-center gap-2 font-bold"><MessageCircle className="h-5 w-5 text-[#1F8A4C]" /> WhatsApp bill</h2>
+        {data.enabled ? (
+          <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-800" data-testid="wa-status">Automatic sending on</span>
+        ) : (
+          <span className="rounded-full bg-cream-100 px-2.5 py-1 text-xs font-bold text-brand-900/60" data-testid="wa-status">{data.mode === 'cloud' ? 'Not ready' : 'Manual (WhatsApp link)'}</span>
+        )}
+      </div>
+      {!owner && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Only the owner can change these settings.</p>}
+
+      <label className="flex items-center gap-2.5 text-sm font-semibold">
+        <Toggle checked={cloud} disabled={!owner || locked('WHATSAPP_MODE')} onChange={(v) => set('mode', v ? 'cloud' : 'link')} label="Use WhatsApp Business API" />
+        Send bills straight from the restaurant's WhatsApp Business number
+      </label>
+      {!cloud && <p className="text-sm text-brand-900/60">Now staff press Send in WhatsApp themselves. Turn this on to send bills automatically through your Meta-approved WhatsApp Business API.</p>}
+
+      {cloud && (
+        <fieldset disabled={!owner} className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Phone number ID" hint={locked('WHATSAPP_PHONE_NUMBER_ID') ? 'Set on the server' : 'Meta > WhatsApp > API Setup'}>
+              <Input value={form.phoneNumberId} onChange={(e) => set('phoneNumberId', e.target.value.replace(/\D/g, ''))} disabled={locked('WHATSAPP_PHONE_NUMBER_ID')} inputMode="numeric" data-testid="wa-phone-id" />
+            </Field>
+            <Field label="WhatsApp Business Account ID" hint="Optional. Lets Check setup read your template.">
+              <Input value={form.wabaId} onChange={(e) => set('wabaId', e.target.value.replace(/\D/g, ''))} disabled={locked('WHATSAPP_WABA_ID')} inputMode="numeric" data-testid="wa-waba-id" />
+            </Field>
+          </div>
+          <Field
+            label="Permanent access token"
+            hint={data.tokenSource === 'env' ? 'Set on the server (WHATSAPP_TOKEN).' : data.tokenSet ? `Saved, ends in ...${data.tokenHint}. Paste a new one to replace it.` : data.tokenSource === 'unreadable' ? 'The saved token can no longer be read. Paste it again.' : 'System User token from Meta Business Settings. Stored encrypted; never shown again.'}
+          >
+            <div className="flex gap-2">
+              <Input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder={data.tokenSet ? '••••••••' : 'EAAG...'} disabled={data.tokenSource === 'env'} data-testid="wa-token" />
+              {data.tokenSource === 'settings' && <Button variant="secondary" icon={KeyRound} onClick={() => save({ clearToken: true })} title="Remove the saved token">Remove</Button>}
+            </div>
+          </Field>
+
+          <div className="grid grid-cols-[1fr_8rem] gap-3">
+            <Field label="Approved template name"><Input value={form.templateName} onChange={(e) => set('templateName', e.target.value.trim().toLowerCase())} placeholder="restaurant_bill" data-testid="wa-template" /></Field>
+            <Field label="Language code"><Input value={form.templateLang} onChange={(e) => set('templateLang', e.target.value.trim())} placeholder="en" data-testid="wa-lang" /></Field>
+          </div>
+
+          <div className="space-y-2" data-testid="wa-slots">
+            <p className="text-sm font-semibold">What goes in each template variable</p>
+            {(form.bodyParams || []).map((k, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="w-24 shrink-0 font-mono text-xs text-brand-900/70">{`{{${named ? form.paramNames[i] : i + 1}}}`}</span>
+                <select className="input" value={k} onChange={(e) => set('bodyParams', form.bodyParams.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`Variable ${i + 1}`}>
+                  {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+                {!named && (
+                  <button type="button" className="rounded-lg p-2 text-brand-900/50 hover:bg-cream-100" onClick={() => set('bodyParams', form.bodyParams.filter((_, j) => j !== i))} aria-label="Remove variable"><X className="h-4 w-4" /></button>
+                )}
+              </div>
+            ))}
+            {!named && <Button size="xs" variant="ghost" icon={Plus} onClick={() => set('bodyParams', [...(form.bodyParams || []), 'name'])}>Add variable</Button>}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Header variable" hint="Only if the template header has {{1}}.">
+              <select className="input" value={form.headerParam} onChange={(e) => set('headerParam', e.target.value)}>
+                <option value="none">None</option>
+                {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </Field>
+            <Field label="Link button" hint={`Button URL in Meta: ${data.billLinkBase}{{1}}`}>
+              <select className="input" value={form.buttonParam} onChange={(e) => set('buttonParam', e.target.value)} data-testid="wa-button">
+                <option value="none">No link button</option>
+                <option value="billToken">Button opens the bill</option>
+              </select>
+            </Field>
+          </div>
+
+          <label className="flex items-center gap-2.5 text-sm font-semibold">
+            <Toggle checked={!!form.autoSend} onChange={(v) => set('autoSend', v)} label="Send automatically after payment" />
+            Send automatically as soon as payment is recorded (if the customer gave a number)
+          </label>
+        </fieldset>
+      )}
+
+      {owner && (
+        <div className="flex flex-wrap gap-2">
+          <Button icon={Save} loading={saving} disabled={!dirty} onClick={() => save()} data-testid="wa-save">Save WhatsApp settings</Button>
+          {data.mode === 'cloud' && <Button variant="secondary" icon={Search} loading={checking} onClick={runCheck} disabled={dirty} data-testid="wa-check">Check setup</Button>}
+        </div>
+      )}
+      {!owner && data.mode === 'cloud' && <Button variant="secondary" icon={Search} loading={checking} onClick={runCheck} data-testid="wa-check">Check setup</Button>}
+
+      {check && (
+        <div className={`space-y-2 rounded-2xl p-4 text-sm ${check.ok ? 'bg-brand-50 text-brand-900' : 'bg-amber-50 text-amber-900'}`} data-testid="wa-check-result">
+          {check.number && <p className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4" /> {check.number.name} ({check.number.display}){check.number.quality ? `, quality ${check.number.quality}` : ''}</p>}
+          {check.template && (
+            <div className="rounded-xl bg-white/70 p-3 text-xs text-brand-900">
+              <p className="font-bold">{check.template.name} · {check.template.language} · {check.template.status} · {check.template.category}</p>
+              {check.template.headerText && <p className="mt-1 font-semibold">{check.template.headerText}</p>}
+              <p className="mt-1 whitespace-pre-wrap">{check.template.bodyText}</p>
+              {check.template.urlButton && <p className="mt-1 text-brand-900/60">Button: {check.template.urlButton}</p>}
+              {owner && <Button size="xs" variant="secondary" className="mt-2" onClick={fillFromTemplate} data-testid="wa-fill">Fill slots from template</Button>}
+            </div>
+          )}
+          {check.problems.map((p, i) => <p key={i} className="flex gap-2"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /> {p}</p>)}
+          {check.note && <p className="text-xs opacity-80">{check.note}</p>}
+          {check.ok && <p className="font-semibold">Everything matches. Send a test to be sure.</p>}
+          {!check.template && check.templates?.length > 0 && <p className="text-xs">Approved templates: {check.templates.map((t) => `${t.name} (${t.language})`).join(', ')}</p>}
+        </div>
+      )}
+
+      {owner && data.mode === 'cloud' && data.tokenSet && (
+        <div className="flex gap-2 border-t border-cream-200 pt-4">
+          <Input type="tel" inputMode="tel" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="Your mobile, for a test bill" aria-label="Test number" data-testid="wa-test-phone" />
+          <Button className="shrink-0 !bg-[#1F8A4C] hover:!bg-[#18743F]" icon={Send} loading={testing} disabled={dirty || testPhone.replace(/\D/g, '').length < 10} onClick={sendTest} data-testid="wa-test">Send test</Button>
+        </div>
+      )}
+    </div>
+  );
+}

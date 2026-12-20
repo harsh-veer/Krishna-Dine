@@ -69,3 +69,68 @@ test('cloud sender posts an approved-template message to the Graph API', async (
   await assert.rejects(wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l' }, failing), /Invalid OAuth/);
   process.env = keep;
 });
+
+test('config: secrets from env win, template details from saved settings', () => {
+  const tok = wa.encryptSecret('EAAG-saved-token');
+  assert.notEqual(tok, 'EAAG-saved-token');
+  assert.equal(wa.decryptSecret(tok), 'EAAG-saved-token');
+  assert.equal(wa.decryptSecret('v1:bad:bad:bad'), '');
+  const db = { mode: 'cloud', accessToken: tok, phoneNumberId: '111', templateName: 'kh_bill', templateLang: 'en_US', bodyParams: ['name', 'total'], updatedAt: new Date() };
+  let c = wa.buildConfig(db, { WHATSAPP_TEMPLATE: 'restaurant_bill' });
+  assert.equal(c.enabled, true);
+  assert.equal(c.token, 'EAAG-saved-token');
+  assert.equal(c.tokenSource, 'settings');
+  assert.equal(c.template, 'kh_bill');
+  assert.equal(c.lang, 'en_US');
+  c = wa.buildConfig(db, { WHATSAPP_TOKEN: 'envtok', WHATSAPP_PHONE_NUMBER_ID: '222' });
+  assert.equal(c.token, 'envtok');
+  assert.equal(c.phoneNumberId, '222');
+  assert.deepEqual(c.envLocked, ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']);
+  assert.equal(wa.buildConfig({ ...db, mode: 'link' }, {}).enabled, false);
+});
+
+test('template payload: named variables, header, link button, cleaned values', () => {
+  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '1', templateName: 'kh_bill', templateLang: 'hi', bodyParams: ['name', 'total', 'items'], paramNames: ['customer', 'amount', 'dishes'], headerParam: 'restaurant', buttonParam: 'billToken', buttonIndex: 0, updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
+  const values = wa.templateValues({ restaurant: { name: 'Krishna' }, order: { ...order, customerName: 'Ravi\n\tKumar' }, link: 'https://x/bill/abc' });
+  const p = wa.buildTemplatePayload(c, { phone91: '919876543210', values, buttonText: 'abc' });
+  assert.equal(p.template.name, 'kh_bill');
+  assert.equal(p.template.language.code, 'hi');
+  const [h, b, btn] = p.template.components;
+  assert.deepEqual(h, { type: 'header', parameters: [{ type: 'text', text: 'Krishna' }] });
+  assert.deepEqual(b.parameters.map((x) => [x.parameter_name, x.text]), [['customer', 'Ravi Kumar'], ['amount', '₹520.00'], ['dishes', '2 x Paneer Butter Masala, 4 x Butter Naan']]);
+  assert.deepEqual(btn, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: 'abc' }] });
+  assert.equal(wa.cleanParam(''), '-');
+  assert.equal(wa.cleanParam('a     b'), 'a   b');
+});
+
+test('Graph errors become plain hints', async () => {
+  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '1' }, { WHATSAPP_TOKEN: 't' });
+  const fail = (code) => async () => ({ ok: false, status: 400, json: async () => ({ error: { code, message: 'raw' } }) });
+  await assert.rejects(wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l' }, fail(132001), c), /no approved template/);
+  await assert.rejects(wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l' }, fail(190), c), /access token/);
+  await assert.rejects(wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l' }, fail(999), c), /raw/);
+});
+
+test('check setup reads the number and the template and spots mismatches', async () => {
+  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '555', wabaId: '777', templateName: 'kh_bill', templateLang: 'en', bodyParams: ['name', 'restaurant'], updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
+  const calls = [];
+  const fake = async (url) => {
+    calls.push(url);
+    if (url.includes('/555?')) return { ok: true, json: async () => ({ display_phone_number: '+91 90000 00000', verified_name: 'Krishna Hotel', quality_rating: 'GREEN', platform_type: 'CLOUD_API' }) };
+    return { ok: true, json: async () => ({ data: [{ name: 'kh_bill', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [
+      { type: 'BODY', text: 'Hi {{1}}, your bill {{2}} of {{3}} from Krishna.' },
+      { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'View bill', url: 'https://krishna-dine.vercel.app/bill/{{1}}' }] },
+    ] }] }) };
+  };
+  const r = await wa.checkSetup(c, fake);
+  assert.equal(r.number.name, 'Krishna Hotel');
+  assert.equal(r.template.bodyVars.length, 3);
+  assert.equal(r.template.urlButtonIndex, 0);
+  assert.equal(r.ok, false);
+  assert.ok(r.problems.some((p) => /3 variable/.test(p)));
+  assert.ok(r.problems.some((p) => /link button/.test(p)));
+  assert.match(calls[1], /777\/message_templates/);
+
+  const good = wa.buildConfig({ mode: 'cloud', phoneNumberId: '555', wabaId: '777', templateName: 'kh_bill', templateLang: 'en', bodyParams: ['name', 'bill', 'total'], buttonParam: 'billToken', updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
+  assert.equal((await wa.checkSetup(good, fake)).ok, true);
+});

@@ -52,6 +52,8 @@ function toStaffOrder(o) {
     billGeneratedAt: o.billGeneratedAt || null,
     billSharedAt: o.billSharedAt || null,
     billSharedVia: o.billSharedVia || null,
+    billShareError: o.billShareError || '',
+    billShareAuto: !!o.billShareAuto,
     paidAt: o.paidAt || null,
     closedAt: o.closedAt || null,
     localDate: o.localDate,

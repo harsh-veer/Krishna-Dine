@@ -72,6 +72,9 @@ const orderSchema = new mongoose.Schema(
     // Last time the bill was sent on WhatsApp ("link" = opened in staff WhatsApp, "cloud" = sent by the API).
     billSharedAt: Date,
     billSharedVia: { type: String, enum: ['link', 'cloud', null], default: null },
+    billShareMessageId: { type: String, default: '' },
+    billShareError: { type: String, default: '' },
+    billShareAuto: { type: Boolean, default: false },
     billGeneratedAt: Date,
     isClosed: { type: Boolean, default: false },
     closedAt: Date,

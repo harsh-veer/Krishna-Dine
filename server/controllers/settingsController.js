@@ -1,5 +1,8 @@
 'use strict';
 const { Settings } = require('../models');
+const wa = require('../services/whatsappService');
+const ApiError = require('../utils/ApiError');
+const { env } = require('../config/env');
 
 const pick = (s) => ({
   restaurantName: s.restaurantName,
@@ -32,4 +35,86 @@ exports.update = async (req, res) => {
   Object.assign(s, req.body);
   await s.save();
   res.json({ success: true, data: pick(s) });
+};
+
+/* ---------------- WhatsApp Cloud API (owner) ---------------- */
+
+/** What the Settings page shows. Never includes the token itself. */
+function waView(s, c) {
+  const w = (s && s.whatsapp) || {};
+  return {
+    mode: c.mode,
+    enabled: c.enabled,
+    phoneNumberId: c.phoneNumberId,
+    wabaId: c.wabaId,
+    tokenSet: !!c.token,
+    tokenSource: c.tokenSource,
+    tokenHint: c.tokenSource === 'settings' ? w.tokenHint || '' : c.tokenSource === 'env' ? 'server' : '',
+    templateName: c.template,
+    templateLang: c.lang,
+    bodyParams: c.bodyParams,
+    paramNames: c.paramNames,
+    headerParam: c.headerParam,
+    buttonParam: c.buttonParam,
+    buttonIndex: c.buttonIndex,
+    autoSend: c.autoSend,
+    envLocked: c.envLocked,
+    apiVersion: c.apiVersion,
+    valueOptions: wa.VALUE_KEYS.map((k) => ({ value: k, label: wa.VALUE_LABELS[k] })),
+    billLinkBase: `${env.publicMenuUrl}/bill/`,
+  };
+}
+
+exports.getWhatsApp = async (_req, res) => {
+  const s = await Settings.get();
+  res.json({ success: true, data: waView(s, await wa.loadConfig()) });
+};
+
+exports.updateWhatsApp = async (req, res) => {
+  await Settings.get();
+  const s = await Settings.findOne({ key: 'restaurant' }).select('+whatsapp.accessToken');
+  const b = req.body;
+  const w = s.whatsapp || {};
+  for (const k of ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'buttonParam', 'buttonIndex', 'autoSend']) {
+    if (b[k] !== undefined) w[k] = b[k];
+  }
+  if (b.clearToken) {
+    w.accessToken = '';
+    w.tokenHint = '';
+  } else if (b.accessToken) {
+    w.accessToken = wa.encryptSecret(b.accessToken);
+    w.tokenHint = b.accessToken.slice(-4);
+  }
+  if (w.paramNames && w.paramNames.length && w.bodyParams && w.paramNames.length !== w.bodyParams.length) {
+    throw ApiError.badRequest('Each template variable needs a value');
+  }
+  w.updatedAt = new Date();
+  s.whatsapp = w;
+  s.markModified('whatsapp');
+  await s.save();
+  res.json({ success: true, data: waView(s, await wa.loadConfig()) });
+};
+
+exports.checkWhatsApp = async (_req, res) => {
+  res.json({ success: true, data: await wa.checkSetup(await wa.loadConfig()) });
+};
+
+/** Sends the template with a sample bill to a number the owner types, to prove the setup works. */
+exports.testWhatsApp = async (req, res) => {
+  const c = await wa.loadConfig();
+  if (!c.token || !c.phoneNumberId) throw ApiError.badRequest('Add the access token and Phone number ID first');
+  const phone91 = wa.normalizeIndianMobile(req.body.phone);
+  if (!phone91) throw ApiError.badRequest('Enter a valid 10-digit Indian mobile number');
+  const s = await Settings.get();
+  const restaurant = { name: s.restaurantName, phone: s.phone };
+  const order = {
+    customerName: 'Test', invoiceNumber: 'TEST-001', orderNumber: 'TEST-001', tableNumber: '1', totalAmount: 1,
+    items: [{ name: 'Test item', quantity: 1 }], paymentStatus: 'paid', paymentMethod: 'cash', billGeneratedAt: new Date(),
+  };
+  try {
+    const r = await wa.sendViaCloud({ phone91, restaurant, order, link: wa.billUrl('test-message-only'), buttonText: 'test-message-only' }, undefined, c);
+    res.json({ success: true, data: { sent: true, messageId: r.messageId, phone: `+${phone91}` } });
+  } catch (e) {
+    throw ApiError.badRequest(e.message);
+  }
 };

@@ -129,6 +129,12 @@ router.delete('/users/:id', authenticate, ADMIN, ownerOnly, validate({ params: v
 // ---- Settings (admin)
 router.get('/settings', authenticate, ADMIN, a(settings.get));
 router.put('/settings', authenticate, ADMIN, validate({ body: v.settings.update }), a(settings.update));
+// WhatsApp Cloud API: any admin can see the status; only the owner can change keys or send a test.
+const OWNER_WA = (req, _res, next) => (req.user && req.user.email === require('../config/env').env.ownerEmail ? next() : next(require('../utils/ApiError').forbidden('Only the owner can change WhatsApp settings')));
+router.get('/settings/whatsapp', authenticate, ADMIN, a(settings.getWhatsApp));
+router.put('/settings/whatsapp', authenticate, ADMIN, OWNER_WA, validate({ body: v.settings.whatsapp }), a(settings.updateWhatsApp));
+router.post('/settings/whatsapp/check', authenticate, ADMIN, a(settings.checkWhatsApp));
+router.post('/settings/whatsapp/test', authenticate, ADMIN, OWNER_WA, validate({ body: v.settings.whatsappTest }), a(settings.testWhatsApp));
 
 // ---- Uploads
 router.post('/uploads', authenticate, ADMIN, imageUpload.single('image'), a(uploads.create));

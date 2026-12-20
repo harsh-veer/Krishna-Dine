@@ -21,6 +21,23 @@ const settingsSchema = new mongoose.Schema(
     gameMaxDiscount: { type: Number, min: 1, max: 5, default: 5 },
     vapidPublicKey: { type: String, default: '' },
     vapidPrivateKey: { type: String, default: '', select: false },
+    // WhatsApp Business Cloud API (owner sets this in Settings; env vars can override the secrets).
+    whatsapp: {
+      mode: { type: String, enum: ['link', 'cloud'], default: 'link' },
+      phoneNumberId: { type: String, trim: true, default: '' },
+      wabaId: { type: String, trim: true, default: '' },
+      accessToken: { type: String, default: '', select: false }, // encrypted, never sent to the browser
+      tokenHint: { type: String, default: '' }, // last 4 characters, to recognise it
+      templateName: { type: String, trim: true, default: 'restaurant_bill' },
+      templateLang: { type: String, trim: true, default: 'en' },
+      bodyParams: { type: [String], default: undefined },
+      paramNames: { type: [String], default: undefined },
+      headerParam: { type: String, default: 'none' },
+      buttonParam: { type: String, enum: ['none', 'billToken'], default: 'none' },
+      buttonIndex: { type: Number, min: 0, max: 9, default: 0 },
+      autoSend: { type: Boolean, default: false },
+      updatedAt: Date,
+    },
   },
   { timestamps: true }
 );

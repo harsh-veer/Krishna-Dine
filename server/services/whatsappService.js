@@ -1,4 +1,3 @@
-'use strict';
 /**
  * Sending a customer's bill on WhatsApp.
  *
@@ -6,17 +5,16 @@
  *  - "link" (default, free, no setup): the API returns a wa.me click-to-chat link with the bill
  *    already typed in. Staff tap it, WhatsApp opens on their phone with the customer's chat, and
  *    they press Send. Nothing is sent without that tap.
- *  - "cloud" (optional, automatic): the bill goes out straight from the server through Meta's
- *    WhatsApp Business Cloud API. Needs a WhatsApp Business account, a verified business number
- *    and an approved message template. Turn it on with these env vars (see .env.example):
- *        WHATSAPP_MODE=cloud
- *        WHATSAPP_TOKEN=...               permanent access token
- *        WHATSAPP_PHONE_NUMBER_ID=...     the sending number's ID from Meta
- *        WHATSAPP_TEMPLATE=restaurant_bill
- *        WHATSAPP_TEMPLATE_LANG=en
- *    The template body must have 5 variables, in this order:
- *        {{1}} customer name, {{2}} restaurant name, {{3}} invoice number, {{4}} total, {{5}} bill link
- *    If the cloud send fails, the API falls back to the wa.me link so staff can still send it.
+ *  - "cloud" (automatic): the bill goes out straight from the server through Meta's WhatsApp
+ *    Business Cloud API, using an approved template (customers usually have not messaged the
+ *    restaurant in the last 24 hours, so plain text messages would be refused).
+ *
+ * Cloud settings live in the owner's Settings page (Settings.whatsapp). The secret parts can also
+ * come from the server environment, which then wins over what is saved in the app:
+ *     WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_WABA_ID, WHATSAPP_MODE=cloud,
+ *     WHATSAPP_TEMPLATE, WHATSAPP_TEMPLATE_LANG, WHATSAPP_API_VERSION
+ * The token saved in the app is encrypted (AES-256-GCM, key from JWT_SECRET) and never sent back
+ * to the browser. If a cloud send fails, the API falls back to the wa.me link.
  */
 const crypto = require('crypto');
 const { env } = require('../config/env');
@@ -87,50 +85,279 @@ function waLink(phone91, text) {
   return `https://wa.me/${phone91}?text=${encodeURIComponent(text)}`;
 }
 
-function cloudConfig() {
+/* ---------------- Cloud API configuration ---------------- */
+
+const DEFAULT_API_VERSION = 'v23.0';
+const DEFAULT_BODY_PARAMS = ['name', 'restaurant', 'bill', 'total', 'link'];
+
+/** Values a template variable can be filled with. Keys are stored in settings; labels are shown to the owner. */
+const VALUE_LABELS = {
+  name: 'Customer name',
+  restaurant: 'Restaurant name',
+  bill: 'Bill number',
+  total: 'Bill total (₹)',
+  link: 'Bill link',
+  table: 'Table number',
+  date: 'Bill date and time',
+  items: 'Items (short list)',
+  payment: 'Payment status',
+  phone: 'Restaurant phone',
+};
+const VALUE_KEYS = Object.keys(VALUE_LABELS);
+
+/** Fills every possible template value from the order. */
+function templateValues({ restaurant, order, link }) {
+  const items = (order.items || []).map((i) => `${i.quantity} x ${i.name}`).join(', ');
+  return {
+    name: order.customerName || 'Guest',
+    restaurant: restaurant.name || '',
+    bill: order.invoiceNumber || order.orderNumber || '',
+    total: money(order.totalAmount),
+    link: link || '',
+    table: order.tableNumber ? `Table ${order.tableNumber}` : '',
+    date: istDateTime(order.billGeneratedAt || order.createdAt),
+    items: items.length > 300 ? `${items.slice(0, 297)}...` : items,
+    payment: order.paymentStatus === 'paid' ? `Paid by ${PAY[order.paymentMethod] || 'cash'}` : 'Payment pending',
+    phone: restaurant.phone || '',
+  };
+}
+
+/** Meta refuses template variables with new lines, tabs, more than 4 spaces in a row, or nothing at all. */
+function cleanParam(v, max = 1000) {
+  const t = String(v ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {4,}/g, '   ').trim().slice(0, max);
+  return t || '-';
+}
+
+// --- token encryption at rest ---
+function key() {
+  return crypto.createHash('sha256').update(`whatsapp-token:${env.jwtSecret}`).digest();
+}
+function encryptSecret(plain) {
+  if (!plain) return '';
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key(), iv);
+  const enc = Buffer.concat([c.update(String(plain), 'utf8'), c.final()]);
+  return `v1:${iv.toString('base64url')}:${c.getAuthTag().toString('base64url')}:${enc.toString('base64url')}`;
+}
+function decryptSecret(stored) {
+  if (!stored) return '';
+  const [v, iv, tag, enc] = String(stored).split(':');
+  if (v !== 'v1' || !enc) return '';
+  try {
+    const d = crypto.createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'));
+    d.setAuthTag(Buffer.from(tag, 'base64url'));
+    return Buffer.concat([d.update(Buffer.from(enc, 'base64url')), d.final()]).toString('utf8');
+  } catch {
+    return ''; // JWT_SECRET changed: the owner must paste the token again
+  }
+}
+
+/**
+ * Works out the cloud settings from what the owner saved (db, with whatsapp.accessToken selected)
+ * and the server environment. Secrets in the environment win; template details come from the app
+ * once the owner has saved them.
+ */
+function buildConfig(db = {}, e = process.env) {
+  const w = db || {};
+  const envToken = String(e.WHATSAPP_TOKEN || '').trim();
+  const dbToken = decryptSecret(w.accessToken);
+  const saved = !!w.updatedAt;
   const c = {
-    mode: String(process.env.WHATSAPP_MODE || 'link').toLowerCase(),
-    token: process.env.WHATSAPP_TOKEN || '',
-    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
-    template: process.env.WHATSAPP_TEMPLATE || 'restaurant_bill',
-    lang: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
-    apiVersion: process.env.WHATSAPP_API_VERSION || 'v21.0',
+    mode: String(e.WHATSAPP_MODE || '').toLowerCase() === 'cloud' || w.mode === 'cloud' ? 'cloud' : 'link',
+    token: envToken || dbToken,
+    tokenSource: envToken ? 'env' : dbToken ? 'settings' : w.accessToken ? 'unreadable' : '',
+    phoneNumberId: String(e.WHATSAPP_PHONE_NUMBER_ID || w.phoneNumberId || '').trim(),
+    wabaId: String(e.WHATSAPP_WABA_ID || w.wabaId || '').trim(),
+    template: (saved && w.templateName) || e.WHATSAPP_TEMPLATE || w.templateName || 'restaurant_bill',
+    lang: (saved && w.templateLang) || e.WHATSAPP_TEMPLATE_LANG || w.templateLang || 'en',
+    apiVersion: e.WHATSAPP_API_VERSION || DEFAULT_API_VERSION,
+    bodyParams: Array.isArray(w.bodyParams) && w.bodyParams.length ? [...w.bodyParams] : [...DEFAULT_BODY_PARAMS],
+    paramNames: Array.isArray(w.paramNames) ? w.paramNames.filter(Boolean) : [],
+    headerParam: w.headerParam || 'none',
+    buttonParam: w.buttonParam || 'none',
+    buttonIndex: Number(w.buttonIndex) || 0,
+    autoSend: !!w.autoSend,
+    envLocked: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WABA_ID', 'WHATSAPP_MODE'].filter((k) => String(e[k] || '').trim() && (k !== 'WHATSAPP_MODE' || String(e[k]).toLowerCase() === 'cloud')),
   };
   c.enabled = c.mode === 'cloud' && !!c.token && !!c.phoneNumberId;
   return c;
 }
 
-/** Sends the bill through the WhatsApp Business Cloud API using an approved template. */
-async function sendViaCloud({ phone91, restaurant, order, link }, fetchImpl = globalThis.fetch) {
-  const c = cloudConfig();
-  const text = (s) => ({ type: 'text', text: String(s).slice(0, 900) });
-  const body = {
-    messaging_product: 'whatsapp',
-    to: phone91,
-    type: 'template',
-    template: {
-      name: c.template,
-      language: { code: c.lang },
-      components: [
-        {
-          type: 'body',
-          parameters: [text(order.customerName || 'Guest'), text(restaurant.name), text(order.invoiceNumber || order.orderNumber), text(money(order.totalAmount)), text(link)],
-        },
-      ],
-    },
+/** Sync, environment-only view (kept for old callers and tests). */
+function cloudConfig() {
+  return buildConfig({}, process.env);
+}
+
+/** Reads the saved settings (with the token) and returns the effective config. */
+async function loadConfig() {
+  const { Settings } = require('../models');
+  await Settings.get();
+  const s = await Settings.findOne({ key: 'restaurant' }).select('+whatsapp.accessToken').lean();
+  return buildConfig((s && s.whatsapp) || {}, process.env);
+}
+
+/** The template message body for the Graph API. */
+function buildTemplatePayload(c, { phone91, values, buttonText }) {
+  const param = (k, i) => {
+    const p = { type: 'text', text: cleanParam(values[k]) };
+    if (c.paramNames.length) p.parameter_name = c.paramNames[i];
+    return p;
   };
-  const res = await fetchImpl(`https://graph.facebook.com/${c.apiVersion}/${encodeURIComponent(c.phoneNumberId)}/messages`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+  const components = [];
+  if (c.headerParam && c.headerParam !== 'none') {
+    components.push({ type: 'header', parameters: [{ type: 'text', text: cleanParam(values[c.headerParam], 60) }] });
+  }
+  if (c.bodyParams.length) components.push({ type: 'body', parameters: c.bodyParams.map(param) });
+  if (c.buttonParam === 'billToken' && buttonText) {
+    components.push({ type: 'button', sub_type: 'url', index: String(c.buttonIndex || 0), parameters: [{ type: 'text', text: buttonText }] });
+  }
+  const template = { name: c.template, language: { code: c.lang } };
+  if (components.length) template.components = components;
+  return { messaging_product: 'whatsapp', recipient_type: 'individual', to: phone91, type: 'template', template };
+}
+
+/** Plain-language hints for the Graph API errors a restaurant is likely to hit. */
+const ERROR_HINTS = {
+  190: 'The access token is wrong or has expired. Create a permanent System User token in Meta Business Settings and paste it again.',
+  10: 'The token does not have WhatsApp permission. Give the System User whatsapp_business_messaging and whatsapp_business_management.',
+  200: 'The token does not have WhatsApp permission. Give the System User whatsapp_business_messaging and whatsapp_business_management.',
+  100: 'Meta did not accept a value. Check the Phone number ID and the template settings.',
+  131030: 'This number is not in the test recipient list. Add it in Meta, or use your live business number.',
+  131026: 'The customer could not be reached. The number may not be on WhatsApp.',
+  131047: 'More than 24 hours since the customer last messaged you. Only an approved template can be sent.',
+  131042: 'There is a payment problem on the WhatsApp Business account. Add a payment method in Meta Business Settings.',
+  131031: 'The WhatsApp Business account is locked by Meta.',
+  131056: 'Too many messages to this customer in a short time. Try again in a minute.',
+  130429: 'Sending too fast. Try again in a minute.',
+  132000: 'The number of template variables does not match the approved template. Use "Check setup" to see what it expects.',
+  132001: 'Meta has no approved template with this name and language. Check the spelling and language code (for example en or en_US).',
+  132005: 'A filled-in variable is too long for the template.',
+  132007: 'A filled-in variable breaks the template\'s rules.',
+  132012: 'The variable format does not match the template. Use "Check setup" to fill in the right slots.',
+  132015: 'This template is paused by Meta because of low quality.',
+  132016: 'This template is disabled by Meta.',
+  133010: 'The business phone number is not registered on the Cloud API yet.',
+};
+
+function graphError(res, data) {
+  const err = (data && data.error) || {};
+  const code = err.code;
+  const sub = err.error_subcode;
+  const details = err.error_data && err.error_data.details;
+  const hint = ERROR_HINTS[code] || ERROR_HINTS[sub] || '';
+  const raw = [err.message || `HTTP ${res.status}`, details].filter(Boolean).join(' - ');
+  const e = new Error(`WhatsApp API: ${hint || raw}`);
+  e.metaCode = code;
+  e.metaMessage = raw;
+  return e;
+}
+
+async function graph(c, path, { method = 'GET', body, fetchImpl = globalThis.fetch } = {}) {
+  const res = await fetchImpl(`https://graph.facebook.com/${c.apiVersion}/${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${c.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(10000),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = (data && data.error && data.error.message) || `HTTP ${res.status}`;
-    throw new Error(`WhatsApp API: ${msg}`);
-  }
+  if (!res.ok || (data && data.error)) throw graphError(res, data);
+  return data;
+}
+
+/**
+ * Sends the bill through the WhatsApp Business Cloud API using the approved template.
+ * `config` defaults to the environment-only config (old behaviour).
+ */
+async function sendViaCloud({ phone91, restaurant, order, link, buttonText }, fetchImpl = globalThis.fetch, config) {
+  const c = config || cloudConfig();
+  const values = templateValues({ restaurant, order, link });
+  const body = buildTemplatePayload(c, { phone91, values, buttonText });
+  const data = await graph(c, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body, fetchImpl });
   return { messageId: data.messages && data.messages[0] && data.messages[0].id };
 }
 
-module.exports = { normalizeIndianMobile, newShareToken, isShareToken, billUrl, buildBillMessage, waLink, cloudConfig, sendViaCloud };
+/** Reads a template's text and lists the variables it needs. */
+function analyseTemplate(t) {
+  const comps = t.components || [];
+  const find = (type) => comps.find((x) => String(x.type).toUpperCase() === type);
+  const vars = (text) => [...String(text || '').matchAll(/\{\{\s*([\w]+)\s*\}\}/g)].map((m) => m[1]);
+  const body = find('BODY');
+  const header = find('HEADER');
+  const buttons = (find('BUTTONS') || {}).buttons || [];
+  const bodyVars = [...new Set(vars(body && body.text))];
+  const named = String(t.parameter_format || '').toUpperCase() === 'NAMED' || bodyVars.some((v) => !/^\d+$/.test(v));
+  const urlButton = buttons.findIndex((b) => String(b.type).toUpperCase() === 'URL' && /\{\{\s*1\s*\}\}/.test(b.url || ''));
+  return {
+    name: t.name,
+    language: t.language,
+    status: t.status,
+    category: t.category,
+    bodyText: (body && body.text) || '',
+    bodyVars: named ? bodyVars : bodyVars.sort((a, b) => a - b),
+    named,
+    headerFormat: header ? String(header.format || '').toUpperCase() : '',
+    headerText: (header && header.text) || '',
+    headerHasVar: !!(header && vars(header.text).length),
+    urlButtonIndex: urlButton,
+    urlButton: urlButton >= 0 ? buttons[urlButton].url : '',
+  };
+}
+
+/**
+ * Checks the setup against Meta: the business number, and (if the WABA ID is set) the template.
+ * Returns a list of problems in plain words plus what was found.
+ */
+async function checkSetup(c, fetchImpl = globalThis.fetch) {
+  const problems = [];
+  const out = { ok: false, number: null, template: null, templates: [], problems };
+  if (!c.token) problems.push('No access token yet.');
+  if (!c.phoneNumberId) problems.push('No Phone number ID yet.');
+  if (problems.length) return out;
+
+  try {
+    const n = await graph(c, `${encodeURIComponent(c.phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating,name_status,code_verification_status,platform_type`, { fetchImpl });
+    out.number = { display: n.display_phone_number, name: n.verified_name, quality: n.quality_rating, nameStatus: n.name_status, platform: n.platform_type };
+    if (n.platform_type && n.platform_type !== 'CLOUD_API') problems.push(`This number is set up on ${n.platform_type}, not the Cloud API.`);
+  } catch (e) {
+    problems.push(e.message.replace(/^WhatsApp API: /, ''));
+    return out;
+  }
+
+  if (!c.wabaId) {
+    out.note = 'Add the WhatsApp Business Account ID to also check the template.';
+  } else {
+    try {
+      const r = await graph(c, `${encodeURIComponent(c.wabaId)}/message_templates?fields=name,status,language,category,components,parameter_format&limit=100`, { fetchImpl });
+      const list = (r.data || []).map(analyseTemplate);
+      out.templates = list.filter((t) => t.status === 'APPROVED').map((t) => ({ name: t.name, language: t.language, category: t.category }));
+      const t = list.find((x) => x.name === c.template && x.language === c.lang) || null;
+      out.template = t;
+      if (!t) {
+        const other = list.filter((x) => x.name === c.template);
+        problems.push(other.length
+          ? `Template "${c.template}" exists in ${other.map((x) => x.language).join(', ')}, not "${c.lang}". Change the language code.`
+          : `No template named "${c.template}" in this account.`);
+      } else {
+        if (t.status !== 'APPROVED') problems.push(`Template "${t.name}" is ${t.status}, not APPROVED yet.`);
+        if (t.bodyVars.length !== c.bodyParams.length) problems.push(`The template has ${t.bodyVars.length} variable(s) in its text but ${c.bodyParams.length} are filled in. Fix the slots below.`);
+        if (t.named && c.paramNames.join(',') !== t.bodyVars.join(',')) problems.push('This template uses named variables. Use "Fill slots from template".');
+        if (!t.named && c.paramNames.length) problems.push('This template uses numbered variables, but names are saved. Use "Fill slots from template".');
+        if (['IMAGE', 'VIDEO', 'DOCUMENT', 'LOCATION'].includes(t.headerFormat)) problems.push(`The template header is a ${t.headerFormat.toLowerCase()}, which this app cannot send yet. Use a template with a text header or none.`);
+        if (t.headerHasVar && (!c.headerParam || c.headerParam === 'none')) problems.push('The template header has a variable. Choose what goes in it.');
+        if (!t.headerHasVar && c.headerParam && c.headerParam !== 'none') problems.push('The template header has no variable. Set header to "None".');
+        if (t.urlButtonIndex >= 0 && c.buttonParam !== 'billToken') problems.push('The template has a link button that needs the bill code. Turn on "Link button".');
+        if (t.urlButtonIndex < 0 && c.buttonParam === 'billToken') problems.push('The template has no link button with a variable. Turn "Link button" off.');
+      }
+    } catch (e) {
+      problems.push(`Could not read templates: ${e.message.replace(/^WhatsApp API: /, '')}`);
+    }
+  }
+  out.ok = problems.length === 0;
+  return out;
+}
+
+module.exports = {
+  normalizeIndianMobile, newShareToken, isShareToken, billUrl, buildBillMessage, waLink,
+  VALUE_KEYS, VALUE_LABELS, DEFAULT_BODY_PARAMS, templateValues, cleanParam, encryptSecret, decryptSecret,
+  buildConfig, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, analyseTemplate, checkSetup,
+};

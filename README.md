@@ -385,3 +385,25 @@ accepted. It uses Firebase Cloud Messaging; the server needs two Firebase files 
 Files (`google-services.json`, `firebase-service-account.json`). The APK is built for free by
 `.github/workflows/android-apk.yml` (Releases → "KD Staff app (latest)"). Full steps:
 [android/README.md](android/README.md).
+
+## WhatsApp bill (WhatsApp Business Cloud API)
+
+The order page has **Send bill on WhatsApp**. Without setup it opens WhatsApp with the bill typed in and staff press Send. With a Meta-approved WhatsApp Business (Cloud) API it goes out straight from the restaurant's business number.
+
+Setup (owner account, **Settings > WhatsApp bill**):
+1. Turn on **Use WhatsApp Business API**.
+2. **Phone number ID** and **WhatsApp Business Account ID**: Meta developer app > WhatsApp > API Setup.
+3. **Permanent access token**: Meta Business Settings > System users > add a system user with the WhatsApp app and the business account assigned, permissions `whatsapp_business_messaging` and `whatsapp_business_management`, then Generate token (never expires). The temporary 24-hour token from API Setup stops working the next day. The token is stored encrypted and never shown again. You can instead put it in Render as `WHATSAPP_TOKEN` (env wins over the app).
+4. **Template**: a bill must use an approved template (customers have usually not messaged you in the last 24 hours). Enter its name and language code, then **Check setup**: it shows the template text and what is wrong, and **Fill slots from template** sets one slot per variable. Choose what goes in each (customer name, bill number, total, bill link, table, date, items, payment status...).
+   - Link button: if the template has a URL button like `https://krishna-dine.vercel.app/bill/{{1}}`, choose **Button opens the bill**; the private bill code goes in `{{1}}`.
+   - Header with an image or PDF is not supported yet; use a text header or none.
+5. **Send test** to your own number.
+6. Optional **Send automatically after payment**: once cash/UPI is recorded, the bill goes to the number the customer typed in the cart (or that staff saved on the order). It never sends the same bill twice automatically; staff can still resend by hand.
+
+Suggested template (category Utility, language English `en`), body:
+`Namaste {{1}}, thank you for dining at Krishna Hotel and Restaurant. Your bill {{2}} for {{3}} is ready. Tap below to view or download it.`
+with a URL button "View bill" -> `https://<your site>/bill/{{1}}`. Slots: Customer name, Bill number, Bill total; Link button: Button opens the bill.
+
+If a send fails (expired token, template mismatch, number not on WhatsApp) the order page says why in plain words and offers the normal WhatsApp link instead. Server changes need a Render redeploy; client changes a Vercel rebuild.
+
+Tests: `node --test server/tests/whatsapp.test.js` and `PW_CHROMIUM=/usr/bin/google-chrome node e2e/whatsapp-cloud.cjs` (mock API, Vite on :5173).

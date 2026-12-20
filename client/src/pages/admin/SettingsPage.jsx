@@ -7,6 +7,7 @@ import { Gamepad2, Save, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { Button, Field, Input, Spinner, Textarea, Toggle } from '../../components/ui';
 import { paymentApi, settingsApi } from '../../services/endpoints';
+import WhatsAppSettings from '../../components/WhatsAppSettings';
 import { errorMessage } from '../../services/api';
 
 const schema = z.object({
@@ -95,6 +96,9 @@ export default function SettingsPage() {
           </div>
         </div>
       </form>
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <WhatsAppSettings />
+      </div>
     </>
   );
 }

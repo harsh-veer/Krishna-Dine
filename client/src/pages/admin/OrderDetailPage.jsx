@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Ban, Banknote, Gamepad2, CheckCircle2, ChefHat, ConciergeBell, HandPlatter, Lock, MessageCircle, MessageSquareText, Pencil, Printer, ReceiptText, RefreshCw, Send, Smartphone, ThumbsUp, Trash2, TriangleAlert } from 'lucide-react';
-import { orderApi, paymentApi } from '../../services/endpoints';
+import { orderApi, paymentApi, settingsApi } from '../../services/endpoints';
 import { errorMessage, tokenStore } from '../../services/api';
 import { createSocket, ORDER_EVENTS } from '../../services/socket';
 import StatusBadge, { PaymentBadge } from '../../components/StatusBadge';
@@ -296,16 +296,24 @@ const toLocalMobile = (v) => {
   return /^[6-9]\d{9}$/.test(d) ? d : null;
 };
 
+const res_warn = (r) => (r.warning
+  ? <p className="text-red-700">Could not send through the WhatsApp Business API. Tap <strong>Open WhatsApp</strong> below to send it yourself.</p>
+  : <p>WhatsApp should open with the bill typed in. Press <strong>Send</strong> there.</p>);
+
 /** Optional: send the bill to the customer's WhatsApp (number from the order, or typed here). */
 function WhatsAppBill({ order: o, onBill }) {
   const [phone, setPhone] = useState(o.customerPhone || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [result, setResult] = useState(null);
+  const [cloud, setCloud] = useState(null); // WhatsApp Business API ready: the server sends it, no tab to open
 
   useEffect(() => {
     setPhone((p) => p || o.customerPhone || '');
   }, [o.customerPhone]);
+  useEffect(() => {
+    settingsApi.whatsapp().then((w) => setCloud(!!w.enabled)).catch(() => setCloud(false));
+  }, []);
 
   const send = async () => {
     if (!toLocalMobile(phone)) {
@@ -314,8 +322,8 @@ function WhatsAppBill({ order: o, onBill }) {
     }
     setErr('');
     setBusy(true);
-    // Open the tab right away (inside the tap) so phones do not block it as a pop-up.
-    const win = window.open('', '_blank');
+    // Link mode: open the tab right away (inside the tap) so phones do not block it as a pop-up.
+    const win = cloud ? null : window.open('', '_blank');
     try {
       const res = await orderApi.sendWhatsApp(o.id, phone.trim());
       setResult(res);
@@ -324,7 +332,7 @@ function WhatsAppBill({ order: o, onBill }) {
         win?.close();
         toast.success(`Bill sent on WhatsApp to ${res.phone}`);
       } else {
-        if (res.warning) toast.error(res.warning);
+        if (res.warning) toast.error(res.warning, { duration: 8000 });
         if (win) {
           win.opener = null;
           win.location.href = res.waUrl;
@@ -367,18 +375,28 @@ function WhatsAppBill({ order: o, onBill }) {
       {err && <p className="field-error" data-testid="whatsapp-error">{err}</p>}
       {result && result.mode !== 'cloud' && (
         <div className="mt-2.5 space-y-1.5 text-xs text-brand-900/70" data-testid="whatsapp-result">
-          <p>WhatsApp should open with the bill typed in. Press <strong>Send</strong> there.</p>
+          {res_warn(result)}
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <a href={result.waUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 underline" data-testid="whatsapp-open">Open WhatsApp again</a>
+            <a href={result.waUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 underline" data-testid="whatsapp-open">{result.warning ? 'Open WhatsApp' : 'Open WhatsApp again'}</a>
             <button type="button" onClick={copyLink} className="font-semibold text-brand-700 underline">Copy bill link</button>
           </div>
         </div>
       )}
-      {!result && o.billSharedAt && (
-        <p className="mt-2 text-xs text-brand-900/55">Last sent {formatDateTime(o.billSharedAt)}{o.billSharedVia === 'cloud' ? ' (automatic)' : ''}</p>
+      {result && result.mode === 'cloud' && (
+        <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[#1F8A4C]" data-testid="whatsapp-sent"><CheckCircle2 className="h-4 w-4" /> Sent to {result.phone} from your WhatsApp Business number.</p>
       )}
-      {!result && !o.billSharedAt && (
-        <p className="mt-2 text-xs text-brand-900/55">Only if the customer wants it. They get the bill and a private link to view or save it.</p>
+      {!result && o.billSharedAt && (
+        <p className="mt-2 text-xs text-brand-900/55" data-testid="whatsapp-last">
+          {o.billSharedVia === 'cloud' ? `Sent by WhatsApp Business API${o.billShareAuto ? ' automatically after payment' : ''}` : 'Last opened in WhatsApp'} · {formatDateTime(o.billSharedAt)}
+        </p>
+      )}
+      {!result && o.billShareError && o.billSharedVia !== 'cloud' && (
+        <p className="mt-2 text-xs text-red-700" data-testid="whatsapp-auto-error">Automatic send failed: {o.billShareError}</p>
+      )}
+      {!result && !o.billSharedAt && !o.billShareError && (
+        <p className="mt-2 text-xs text-brand-900/55">
+          Only if the customer wants it. {cloud ? 'It goes straight from your WhatsApp Business number, with a private link to view or save the bill.' : 'They get the bill and a private link to view or save it.'}
+        </p>
       )}
     </div>
   );

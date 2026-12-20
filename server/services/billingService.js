@@ -100,6 +100,7 @@ async function markOrderPaid(order, method) {
   );
   if (!updated) throw ApiError.conflict('This order is already paid');
   emitOrderEvent('order-updated', updated, { reason: 'payment' });
+  autoSendBill(updated);
   return updated;
 }
 
@@ -231,9 +232,10 @@ async function closeOrder(orderId, user) {
 /**
  * Sends (or prepares) the bill for the customer's WhatsApp. The number is optional on the order;
  * staff can type one here, and it is then saved on the order. Returns a wa.me link in "link" mode,
- * or sends it directly when the WhatsApp Cloud API is configured (falling back to the link on error).
+ * or sends it directly when the WhatsApp Cloud API is set up (falling back to the link on error).
+ * `auto` = called by the server right after payment (never sends twice, never throws to the caller).
  */
-async function shareBillOnWhatsApp(orderId, { phone } = {}) {
+async function shareBillOnWhatsApp(orderId, { phone, auto = false } = {}) {
   const order = await Order.findById(orderId).select('+billShareToken');
   if (!order) throw ApiError.notFound('Order not found');
   if (order.orderStatus === 'cancelled') throw ApiError.conflict('Cancelled orders have no bill to send');
@@ -244,12 +246,15 @@ async function shareBillOnWhatsApp(orderId, { phone } = {}) {
   const phone91 = wa.normalizeIndianMobile(raw);
   if (!phone91) throw ApiError.badRequest('Enter a valid 10-digit Indian mobile number');
 
+  const cloud = await wa.loadConfig();
+  if (auto && (!cloud.enabled || order.billSharedVia === 'cloud')) return null;
+
   if (!order.billShareToken) order.billShareToken = wa.newShareToken();
   const local = phone91.slice(2);
   if (order.customerPhone !== local) order.customerPhone = local;
 
   const settings = await Settings.get();
-  const restaurant = { name: settings.restaurantName, address: settings.address, invoiceFooter: settings.invoiceFooter };
+  const restaurant = { name: settings.restaurantName, address: settings.address, phone: settings.phone, invoiceFooter: settings.invoiceFooter };
   const link = wa.billUrl(order.billShareToken);
   const message = wa.buildBillMessage({ restaurant, order }, link);
   const waUrl = wa.waLink(phone91, message);
@@ -257,22 +262,38 @@ async function shareBillOnWhatsApp(orderId, { phone } = {}) {
   let mode = 'link';
   let sent = false;
   let warning = '';
-  const cloud = wa.cloudConfig();
   if (cloud.enabled) {
     try {
-      await wa.sendViaCloud({ phone91, restaurant, order, link });
+      const r = await wa.sendViaCloud({ phone91, restaurant, order, link, buttonText: order.billShareToken }, undefined, cloud);
       mode = 'cloud';
       sent = true;
+      order.billShareMessageId = r.messageId || '';
+      order.billShareError = '';
     } catch (e) {
       warning = `${e.message}. Use the WhatsApp button to send it yourself.`;
+      order.billShareError = e.message.slice(0, 300);
     }
   }
 
+  if (auto && !sent) {
+    await order.save(); // keep the error so the owner sees why it did not go
+    emitOrderEvent('order-updated', order, { reason: 'bill-share-failed' });
+    return { mode, sent, warning };
+  }
   order.billSharedAt = new Date();
   order.billSharedVia = mode;
+  order.billShareAuto = auto && sent;
   await order.save();
   emitOrderEvent('order-updated', order, { reason: 'bill-shared' });
   return { mode, sent, warning, phone: `+${phone91}`, waUrl, billUrl: link, message, bill: await buildBill(order) };
+}
+
+/** After payment: send the bill on its own if the owner turned on automatic sending and the customer gave a number. */
+function autoSendBill(order) {
+  if (!order || !order.customerPhone || !wa.normalizeIndianMobile(order.customerPhone)) return;
+  setImmediate(() => {
+    shareBillOnWhatsApp(order._id, { auto: true }).catch((e) => console.warn(`[whatsapp] auto-send for ${order.orderNumber} failed: ${e.message}`));
+  });
 }
 
 /** Public bill behind the unguessable share link. */
