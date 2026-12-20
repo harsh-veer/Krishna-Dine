@@ -16,7 +16,7 @@ const view = () => {
 };
 const tpls = [
   { name: 'kh_bill', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: '{{1}} {{2}} {{3}} {{4}} {{5}}' }] },
-  { name: 'kh_thank_you', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: 'Thank you {{1}} for the lovely rating! We are happy you enjoyed your meal at {{2}}.' }] },
+  { name: 'kh_thank_you', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: 'Thank you sir for the lovely rating! We are happy you enjoyed your meal at {{1}}.', example: { body_text: [['Krishna Hotel and Restaurant']] } }] },
   { name: 'kh_sorry', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: 'Dear {{1}}, we are sorry your meal at {{2}} was not up to the mark. You rated us {{3}}.' }] },
 ];
 const sent = [];
@@ -77,6 +77,12 @@ const fullOrder = (o) => ({ ...o, tableId: 't', items: o.items.map((i) => ({ ...
   await p.click('button[type=submit]');
   await p.waitForURL(/\/admin/);
 
+  // 0. Not set up yet: the ratings page says why there are no buttons.
+  await p.goto('http://localhost:5173/admin/ratings');
+  await p.waitForSelector('[data-testid=rating-reply-hint]');
+  ok((await p.textContent('[data-testid=rating-reply-hint]')).includes('No thank-you or sorry template saved'), 'ratings page explains why there are no buttons');
+  await p.screenshot({ path: path.join(out, 'rating-reply-0-hint.png') });
+
   // 1. Settings: name both templates, check, fill slots, save.
   await p.goto('http://localhost:5173/admin/settings');
   await p.waitForSelector('[data-testid=wa-rating-replies]');
@@ -87,12 +93,15 @@ const fullOrder = (o) => ({ ...o, tableId: 't', items: o.items.map((i) => ({ ...
   await p.click('[data-testid=wa-check]');
   await p.waitForSelector('[data-testid=wa-check-result]');
   const chk = await p.textContent('[data-testid=wa-check-result]');
-  ok(chk.includes('Thank you {{1}} for the lovely rating') && chk.includes('we are sorry'), 'check shows both reply templates');
+  ok(chk.includes('Thank you sir for the lovely rating') && chk.includes('we are sorry'), 'check shows both reply templates');
+  ok(/Thank-you template has 1 variable/.test(chk), 'check spots the "sir" thank-you template has only 1 variable');
+  await p.click('[data-testid=wa-thanks-fill]');
   ok(/Apology template has 3 variable/.test(chk), 'check spots the sorry template needs 3 variables');
   await p.click('[data-testid=wa-apology-fill]');
   await p.click('[data-testid=wa-save]');
   await p.waitForTimeout(300);
   ok(JSON.stringify(db.apology.bodyParams) === JSON.stringify(['name', 'restaurant', 'rating']), 'sorry slots: name, restaurant, rating');
+  ok(JSON.stringify(db.thanks.bodyParams) === JSON.stringify(['restaurant']), '"sir" thank-you slot: restaurant name only');
   await p.click('[data-testid=wa-check]');
   await p.waitForSelector('[data-testid=wa-check-result]:has-text("Everything matches")');
   ok(true, 'check passes for bill, thank-you and sorry templates');
@@ -112,7 +121,7 @@ const fullOrder = (o) => ({ ...o, tableId: 't', items: o.items.map((i) => ({ ...
   ok(JSON.stringify(sent[0].template.components[0].parameters.map((x) => x.text)) === JSON.stringify(['Ravi', 'Krishna Hotel and Restaurant', '2/5']), 'sorry variables filled: name, restaurant, 2/5');
   await rows.nth(1).locator('[data-testid=rating-reply-thanks]').click();
   await rows.nth(1).locator('[data-testid=rating-reply-done]').waitFor();
-  ok(sent[1].template.name === 'kh_thank_you', 'thank-you template sent to Sita');
+  ok(sent[1].template.name === 'kh_thank_you' && JSON.stringify(sent[1].template.components[0].parameters.map((x) => x.text)) === JSON.stringify(['Krishna Hotel and Restaurant']), 'thank-you sent to Sita with only the restaurant name');
   await p.waitForTimeout(4500);
   await p.locator('[data-testid=ratings-page-list]').screenshot({ path: path.join(out, 'rating-reply-2-ratings.png') });
 

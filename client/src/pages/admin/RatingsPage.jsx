@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { MessageSquareText, Star } from 'lucide-react';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { StarRow } from '../../components/StaffRatings';
-import RatingReply, { useRatingReplySetup } from '../../components/RatingReply';
+import RatingReply, { RatingReplySetupHint, useRatingReplySetup } from '../../components/RatingReply';
 import { EmptyState, Spinner, Tabs } from '../../components/ui';
 import { orderApi } from '../../services/endpoints';
 import { createSocket } from '../../services/socket';
@@ -78,6 +78,8 @@ export default function RatingsPage() {
           {data.ratings.length === 0 ? (
             <EmptyState icon={Star} title="No ratings yet" message="Customers can rate the food from their bill link or order page once the bill is ready." />
           ) : (
+            <>
+            <RatingReplySetupHint setup={replySetup} className="mb-3" />
             <ul className="space-y-3" data-testid="ratings-page-list">
               {data.ratings.map((r) => (
                 <li key={r.id} className="card p-4" data-testid="rating-row">
@@ -99,6 +101,7 @@ export default function RatingsPage() {
                 </li>
               ))}
             </ul>
+            </>
           )}
         </>
       )}

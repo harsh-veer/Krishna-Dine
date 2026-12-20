@@ -352,6 +352,12 @@ function analyseTemplate(t) {
     category: t.category,
     bodyText: (body && body.text) || '',
     bodyVars: named ? bodyVars : bodyVars.sort((a, b) => a - b),
+    // Sample values given to Meta, in variable order (used to guess what goes in each slot).
+    bodyExamples: (() => {
+      const ex = (body && body.example) || {};
+      if (Array.isArray(ex.body_text_named_params)) return bodyVars.map((v) => (ex.body_text_named_params.find((x) => x.param_name === v) || {}).example || '');
+      return (Array.isArray(ex.body_text) && Array.isArray(ex.body_text[0]) ? ex.body_text[0] : []).map(String);
+    })(),
     named,
     headerFormat: header ? String(header.format || '').toUpperCase() : '',
     headerText: (header && header.text) || '',

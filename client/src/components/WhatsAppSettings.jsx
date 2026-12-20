@@ -6,6 +6,19 @@ import { settingsApi } from '../services/endpoints';
 import { errorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
+/** Guess a slot from the sample value given to Meta ("Krishna Hotel" -> restaurant name). */
+function guessFromExample(ex, restaurantName = '') {
+  const e = String(ex || '').trim().toLowerCase();
+  if (!e) return '';
+  if ((restaurantName && e.includes(restaurantName.toLowerCase().split(' ')[0])) || /hotel|restaurant|dhaba|cafe|krishna/.test(e)) return 'restaurant';
+  if (/^\d\s*\/\s*5$|star/.test(e)) return 'rating';
+  if (/^https?:/.test(e)) return 'link';
+  if (/^(rs\.?|₹)|^\d+(\.\d+)?$/.test(e)) return 'total';
+  if (/^inv|bill/.test(e)) return 'bill';
+  if (/table/.test(e)) return 'table';
+  return '';
+}
+
 /** For named template variables ({{customer_name}}), guess the value from the name. */
 function wa_guess(name) {
   const n = String(name).toLowerCase();
@@ -30,7 +43,7 @@ function RatingReplies({ form, set, options, check }) {
     const guess = ['name', 'restaurant', 'rating', 'comment'];
     const cur = tplFor(kind).bodyParams || [];
     setTpl(kind, {
-      bodyParams: t.bodyVars.map((v, i) => (cur.length === t.bodyVars.length && cur[i]) || (t.named && wa_guess(v)) || guess[i] || 'name'),
+      bodyParams: t.bodyVars.map((v, i) => guessFromExample(t.bodyExamples?.[i]) || (t.named && wa_guess(v)) || (t.bodyVars.length === 1 ? 'restaurant' : (cur.length === t.bodyVars.length && cur[i]) || guess[i]) || 'name'),
       paramNames: t.named ? [...t.bodyVars] : [],
     });
   };
@@ -211,7 +224,7 @@ export default function WhatsAppSettings() {
     // Keep the owner's choices if the count already matches; otherwise start from a sensible order.
     const keep = (form.bodyParams || []).length === t.bodyVars.length ? form.bodyParams : [];
     const byName = (v) => wa_guess(v);
-    const bodyParams = t.bodyVars.map((v, i) => keep[i] || (t.named && byName(v)) || guess[i] || 'name');
+    const bodyParams = t.bodyVars.map((v, i) => keep[i] || guessFromExample(t.bodyExamples?.[i]) || (t.named && byName(v)) || guess[i] || 'name');
     setForm((f) => ({
       ...f,
       bodyParams,
