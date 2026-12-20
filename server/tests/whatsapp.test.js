@@ -128,9 +128,40 @@ test('check setup reads the number and the template and spots mismatches', async
   assert.equal(r.template.urlButtonIndex, 0);
   assert.equal(r.ok, false);
   assert.ok(r.problems.some((p) => /3 variable/.test(p)));
-  assert.ok(r.problems.some((p) => /link button/.test(p)));
+  assert.ok(r.problems.some((p) => /View bill.*needs a value/.test(p)));
   assert.match(calls[1], /777\/message_templates/);
 
   const good = wa.buildConfig({ mode: 'cloud', phoneNumberId: '555', wabaId: '777', templateName: 'kh_bill', templateLang: 'en', bodyParams: ['name', 'bill', 'total'], buttonParam: 'billToken', updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
   assert.equal((await wa.checkSetup(good, fake)).ok, true);
+});
+
+test('Book Now website button gets a fixed {{1}}, Call button sends nothing', async () => {
+  const tpl = { name: 'kh_bill', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [
+    { type: 'BODY', text: 'Namaste {{1}}, bill {{2}} total {{3}}' },
+    { type: 'BUTTONS', buttons: [
+      { type: 'URL', text: 'Book Now', url: 'https://krishnaahotel.in/{{1}}', example: ['https://krishnaahotel.in/'] },
+      { type: 'PHONE_NUMBER', text: 'Reserve Table', phone_number: '+919876500000' },
+    ] },
+  ] };
+  const fake = async (url) => (url.includes('message_templates')
+    ? { ok: true, json: async () => ({ data: [tpl] }) }
+    : { ok: true, json: async () => ({ verified_name: 'Krishna', display_phone_number: '+91 1', platform_type: 'CLOUD_API' }) });
+  const base = { mode: 'cloud', phoneNumberId: '1', wabaId: '2', templateName: 'kh_bill', templateLang: 'en', bodyParams: ['name', 'bill', 'total'], updatedAt: new Date() };
+  const t = wa.analyseTemplate(tpl);
+  assert.deepEqual(t.buttons.map((b) => [b.index, b.type, b.dynamic]), [[0, 'URL', true], [1, 'PHONE_NUMBER', false]]);
+  let r = await wa.checkSetup(wa.buildConfig(base, { WHATSAPP_TOKEN: 't' }), fake);
+  assert.ok(r.problems.some((p) => /Book Now.*needs a value/.test(p)));
+  r = await wa.checkSetup(wa.buildConfig({ ...base, urlButtons: [{ index: 0, source: 'fixed', fixed: '' }] }, { WHATSAPP_TOKEN: 't' }), fake);
+  assert.ok(r.problems.some((p) => /fixed text/.test(p)));
+  r = await wa.checkSetup(wa.buildConfig({ ...base, urlButtons: [{ index: 1, source: 'fixed', fixed: 'x' }] }, { WHATSAPP_TOKEN: 't' }), fake);
+  assert.ok(r.problems.some((p) => /Button 2 .*no \{\{1\}\}/.test(p)));
+  const c = wa.buildConfig({ ...base, urlButtons: [{ index: 0, source: 'fixed', fixed: '?from=whatsapp' }] }, { WHATSAPP_TOKEN: 't' });
+  assert.equal((await wa.checkSetup(c, fake)).ok, true);
+  const p = wa.buildTemplatePayload(c, { phone91: '919876543210', values: wa.templateValues({ restaurant, order, link: 'l' }), buttonText: 'TOKEN' });
+  const btns = p.template.components.filter((x) => x.type === 'button');
+  assert.deepEqual(btns, [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '?from=whatsapp' }] }]);
+  // bill code in the button instead
+  const c2 = wa.buildConfig({ ...base, urlButtons: [{ index: 0, source: 'billToken' }] }, { WHATSAPP_TOKEN: 't' });
+  const p2 = wa.buildTemplatePayload(c2, { phone91: '1', values: {}, buttonText: 'TOKEN' });
+  assert.equal(p2.template.components.find((x) => x.type === 'button').parameters[0].text, 'TOKEN');
 });

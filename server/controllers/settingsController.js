@@ -55,8 +55,7 @@ function waView(s, c) {
     bodyParams: c.bodyParams,
     paramNames: c.paramNames,
     headerParam: c.headerParam,
-    buttonParam: c.buttonParam,
-    buttonIndex: c.buttonIndex,
+    urlButtons: c.urlButtons,
     autoSend: c.autoSend,
     envLocked: c.envLocked,
     apiVersion: c.apiVersion,
@@ -75,7 +74,7 @@ exports.updateWhatsApp = async (req, res) => {
   const s = await Settings.findOne({ key: 'restaurant' }).select('+whatsapp.accessToken');
   const b = req.body;
   const w = s.whatsapp || {};
-  for (const k of ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'buttonParam', 'buttonIndex', 'autoSend']) {
+  for (const k of ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend']) {
     if (b[k] !== undefined) w[k] = b[k];
   }
   if (b.clearToken) {
@@ -88,6 +87,7 @@ exports.updateWhatsApp = async (req, res) => {
   if (w.paramNames && w.paramNames.length && w.bodyParams && w.paramNames.length !== w.bodyParams.length) {
     throw ApiError.badRequest('Each template variable needs a value');
   }
+  if (b.urlButtons !== undefined) w.buttonParam = 'none'; // the list replaces the old single setting
   w.updatedAt = new Date();
   s.whatsapp = w;
   s.markModified('whatsapp');

@@ -174,13 +174,27 @@ function buildConfig(db = {}, e = process.env) {
     bodyParams: Array.isArray(w.bodyParams) && w.bodyParams.length ? [...w.bodyParams] : [...DEFAULT_BODY_PARAMS],
     paramNames: Array.isArray(w.paramNames) ? w.paramNames.filter(Boolean) : [],
     headerParam: w.headerParam || 'none',
-    buttonParam: w.buttonParam || 'none',
-    buttonIndex: Number(w.buttonIndex) || 0,
+    urlButtons: normalizeUrlButtons(w),
     autoSend: !!w.autoSend,
     envLocked: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WABA_ID', 'WHATSAPP_MODE'].filter((k) => String(e[k] || '').trim() && (k !== 'WHATSAPP_MODE' || String(e[k]).toLowerCase() === 'cloud')),
   };
   c.enabled = c.mode === 'cloud' && !!c.token && !!c.phoneNumberId;
   return c;
+}
+
+/**
+ * Dynamic URL buttons ("Visit website" with {{1}} at the end of the URL) and what fills {{1}}:
+ * the private bill code, or a fixed text the owner types. Static buttons (Call, plain URL, quick
+ * reply) need nothing sent, so they are not listed. Old single-button settings are carried over.
+ */
+function normalizeUrlButtons(w = {}) {
+  let list = Array.isArray(w.urlButtons) ? w.urlButtons : [];
+  if (!list.length && w.buttonParam === 'billToken') list = [{ index: Number(w.buttonIndex) || 0, source: 'billToken' }];
+  const seen = new Set();
+  return list
+    .map((b) => ({ index: Math.max(0, Math.min(9, Number(b.index) || 0)), source: b.source === 'fixed' ? 'fixed' : 'billToken', fixed: String(b.fixed || '').trim() }))
+    .filter((b) => !seen.has(b.index) && seen.add(b.index))
+    .sort((a, b) => a.index - b.index);
 }
 
 /** Sync, environment-only view (kept for old callers and tests). */
@@ -208,8 +222,11 @@ function buildTemplatePayload(c, { phone91, values, buttonText }) {
     components.push({ type: 'header', parameters: [{ type: 'text', text: cleanParam(values[c.headerParam], 60) }] });
   }
   if (c.bodyParams.length) components.push({ type: 'body', parameters: c.bodyParams.map(param) });
-  if (c.buttonParam === 'billToken' && buttonText) {
-    components.push({ type: 'button', sub_type: 'url', index: String(c.buttonIndex || 0), parameters: [{ type: 'text', text: buttonText }] });
+  for (const btn of c.urlButtons || []) {
+    // The value is added to the end of the button's URL, so no spaces.
+    const v = (btn.source === 'fixed' ? btn.fixed : buttonText || '').replace(/\s+/g, '');
+    if (!v) continue;
+    components.push({ type: 'button', sub_type: 'url', index: String(btn.index), parameters: [{ type: 'text', text: v.slice(0, 2000) }] });
   }
   const template = { name: c.template, language: { code: c.lang } };
   if (components.length) template.components = components;
@@ -286,7 +303,11 @@ function analyseTemplate(t) {
   const buttons = (find('BUTTONS') || {}).buttons || [];
   const bodyVars = [...new Set(vars(body && body.text))];
   const named = String(t.parameter_format || '').toUpperCase() === 'NAMED' || bodyVars.some((v) => !/^\d+$/.test(v));
-  const urlButton = buttons.findIndex((b) => String(b.type).toUpperCase() === 'URL' && /\{\{\s*1\s*\}\}/.test(b.url || ''));
+  const btns = buttons.map((b, index) => {
+    const type = String(b.type || '').toUpperCase();
+    return { index, type, text: b.text || '', url: b.url || '', phone: b.phone_number || '', dynamic: type === 'URL' && /\{\{\s*1\s*\}\}/.test(b.url || ''), example: (b.example && b.example[0]) || '' };
+  });
+  const urlButton = btns.findIndex((b) => b.dynamic);
   return {
     name: t.name,
     language: t.language,
@@ -299,7 +320,8 @@ function analyseTemplate(t) {
     headerText: (header && header.text) || '',
     headerHasVar: !!(header && vars(header.text).length),
     urlButtonIndex: urlButton,
-    urlButton: urlButton >= 0 ? buttons[urlButton].url : '',
+    urlButton: urlButton >= 0 ? btns[urlButton].url : '',
+    buttons: btns,
   };
 }
 
@@ -345,8 +367,15 @@ async function checkSetup(c, fetchImpl = globalThis.fetch) {
         if (['IMAGE', 'VIDEO', 'DOCUMENT', 'LOCATION'].includes(t.headerFormat)) problems.push(`The template header is a ${t.headerFormat.toLowerCase()}, which this app cannot send yet. Use a template with a text header or none.`);
         if (t.headerHasVar && (!c.headerParam || c.headerParam === 'none')) problems.push('The template header has a variable. Choose what goes in it.');
         if (!t.headerHasVar && c.headerParam && c.headerParam !== 'none') problems.push('The template header has no variable. Set header to "None".');
-        if (t.urlButtonIndex >= 0 && c.buttonParam !== 'billToken') problems.push('The template has a link button that needs the bill code. Turn on "Link button".');
-        if (t.urlButtonIndex < 0 && c.buttonParam === 'billToken') problems.push('The template has no link button with a variable. Turn "Link button" off.');
+        for (const b of t.buttons.filter((x) => x.dynamic)) {
+          const set = c.urlButtons.find((x) => x.index === b.index);
+          if (!set) problems.push(`Button "${b.text}" (${b.url}) needs a value for {{1}}. Choose one under Buttons.`);
+          else if (set.source === 'fixed' && !set.fixed) problems.push(`Button "${b.text}" needs the fixed text for {{1}}.`);
+        }
+        for (const set of c.urlButtons) {
+          const b = t.buttons[set.index];
+          if (!b || !b.dynamic) problems.push(`Button ${set.index + 1} in the template has no {{1}} to fill. Remove that button setting.`);
+        }
       }
     } catch (e) {
       problems.push(`Could not read templates: ${e.message.replace(/^WhatsApp API: /, '')}`);
@@ -359,5 +388,5 @@ async function checkSetup(c, fetchImpl = globalThis.fetch) {
 module.exports = {
   normalizeIndianMobile, newShareToken, isShareToken, billUrl, buildBillMessage, waLink,
   VALUE_KEYS, VALUE_LABELS, DEFAULT_BODY_PARAMS, templateValues, cleanParam, encryptSecret, decryptSecret,
-  buildConfig, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, analyseTemplate, checkSetup,
+  buildConfig, normalizeUrlButtons, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, analyseTemplate, checkSetup,
 };

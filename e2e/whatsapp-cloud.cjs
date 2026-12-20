@@ -18,7 +18,7 @@ const payments = [{ id: 'p1', paymentStatus: 'paid', paymentMethod: 'upi', verif
 let db = { mode: 'link', templateName: 'restaurant_bill', templateLang: 'en' };
 const view = () => {
   const c = wa.buildConfig(db, {});
-  return { mode: c.mode, enabled: c.enabled, phoneNumberId: c.phoneNumberId, wabaId: c.wabaId, tokenSet: !!c.token, tokenSource: c.tokenSource, tokenHint: db.tokenHint || '', templateName: c.template, templateLang: c.lang, bodyParams: c.bodyParams, paramNames: c.paramNames, headerParam: c.headerParam, buttonParam: c.buttonParam, buttonIndex: c.buttonIndex, autoSend: c.autoSend, envLocked: c.envLocked, valueOptions: wa.VALUE_KEYS.map((k) => ({ value: k, label: wa.VALUE_LABELS[k] })), billLinkBase: 'http://localhost:5173/bill/' };
+  return { mode: c.mode, enabled: c.enabled, phoneNumberId: c.phoneNumberId, wabaId: c.wabaId, tokenSet: !!c.token, tokenSource: c.tokenSource, tokenHint: db.tokenHint || '', templateName: c.template, templateLang: c.lang, bodyParams: c.bodyParams, paramNames: c.paramNames, headerParam: c.headerParam, urlButtons: c.urlButtons, autoSend: c.autoSend, envLocked: c.envLocked, valueOptions: wa.VALUE_KEYS.map((k) => ({ value: k, label: wa.VALUE_LABELS[k] })), billLinkBase: 'http://localhost:5173/bill/' };
 };
 // Fake Meta Graph API: one approved template with 3 numbered variables and a link button.
 const graphCalls = [];
@@ -28,7 +28,10 @@ const fakeGraph = async (url, opts = {}) => {
   if (url.includes('/message_templates')) return { ok: true, json: async () => ({ data: [{ name: 'kh_bill', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [
     { type: 'HEADER', format: 'TEXT', text: 'Your bill' },
     { type: 'BODY', text: 'Namaste {{1}}, thank you for dining with us. Your bill {{2}} is {{3}}. Tap below to view it.' },
-    { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'View bill', url: 'https://krishna-dine.vercel.app/bill/{{1}}' }] },
+    { type: 'BUTTONS', buttons: [
+      { type: 'URL', text: 'Book Now', url: 'https://krishnaahotel.in/{{1}}', example: ['https://krishnaahotel.in/'] },
+      { type: 'PHONE_NUMBER', text: 'Reserve Table', phone_number: '+919876500000' },
+    ] },
   ] }] }) };
   if (url.endsWith('/messages')) return { ok: true, json: async () => ({ messages: [{ id: 'wamid.TEST' }] }) };
   return { ok: false, status: 404, json: async () => ({ error: { message: 'unknown' } }) };
@@ -101,13 +104,15 @@ const fakeGraph = async (url, opts = {}) => {
   await p.waitForSelector('[data-testid=wa-check-result]');
   const res1 = await p.textContent('[data-testid=wa-check-result]');
   ok(res1.includes('Krishna Hotel') && res1.includes('Namaste {{1}}'), 'check shows the business number and template text');
-  ok(/3 variable/.test(res1) && /link button/.test(res1), 'check spots the 5-vs-3 variable mismatch and the link button');
+  ok(/3 variable/.test(res1) && /Book Now.*needs a value/.test(res1), 'check spots the 5-vs-3 variable mismatch and the Book Now button');
+  ok(res1.includes('Reserve Table') && res1.includes('Call'), 'check lists the static Call button');
   await card.screenshot({ path: path.join(out, 'whatsapp-cloud-1-check.png') });
 
   await p.click('[data-testid=wa-fill]');
   await p.click('[data-testid=wa-save]');
   await p.waitForTimeout(300);
-  ok(JSON.stringify(db.bodyParams) === JSON.stringify(['name', 'bill', 'total']) && db.buttonParam === 'billToken', 'fill-from-template sets 3 slots and the link button');
+  ok(JSON.stringify(db.bodyParams) === JSON.stringify(['name', 'bill', 'total']) && JSON.stringify(db.urlButtons) === JSON.stringify([{ index: 0, source: 'fixed', fixed: '?from=whatsapp' }]), 'fill-from-template sets 3 slots and Book Now {{1}} = ?from=whatsapp');
+  ok((await p.textContent('[data-testid=wa-buttons]')).includes('Opens: https://krishnaahotel.in/?from=whatsapp'), 'shows where Book Now will open');
   await p.click('[data-testid=wa-check]');
   await p.waitForSelector('[data-testid=wa-check-result]:has-text("Everything matches")');
   ok(true, 'check passes after filling slots');
@@ -130,7 +135,8 @@ const fakeGraph = async (url, opts = {}) => {
   const msg = JSON.parse(graphCalls.filter((c) => c.url.endsWith('/messages')).pop().opts.body);
   ok(msg.to === '919876543210', 'sent to the customer number on the order');
   ok(JSON.stringify(msg.template.components[0].parameters.map((x) => x.text)) === JSON.stringify(['Ravi', 'INV/2026-27/00014', '₹440.00']), 'body variables are name, bill number, total');
-  ok(msg.template.components[1].sub_type === 'url' && msg.template.components[1].parameters[0].text === 'TOKEN123', 'link button carries the private bill code');
+  const btns = msg.template.components.filter((x) => x.type === 'button');
+  ok(btns.length === 1 && btns[0].index === '0' && btns[0].parameters[0].text === '?from=whatsapp', 'only Book Now gets a value; the Call button sends nothing');
   await p.locator('[data-testid=whatsapp-bill]').scrollIntoViewIfNeeded();
   await p.locator('[data-testid=whatsapp-bill]').screenshot({ path: path.join(out, 'whatsapp-cloud-3-order-sent.png') });
   ok(errors.length === 0, `no page errors ${errors.join('; ')}`);

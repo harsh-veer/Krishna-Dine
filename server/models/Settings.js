@@ -33,8 +33,10 @@ const settingsSchema = new mongoose.Schema(
       bodyParams: { type: [String], default: undefined },
       paramNames: { type: [String], default: undefined },
       headerParam: { type: String, default: 'none' },
-      buttonParam: { type: String, enum: ['none', 'billToken'], default: 'none' },
+      buttonParam: { type: String, enum: ['none', 'billToken'], default: 'none' }, // old single-button setting
       buttonIndex: { type: Number, min: 0, max: 9, default: 0 },
+      // Dynamic URL buttons: which template button (0 = first) and what fills its {{1}}.
+      urlButtons: { type: [{ _id: false, index: Number, source: { type: String, enum: ['billToken', 'fixed'] }, fixed: String }], default: undefined },
       autoSend: { type: Boolean, default: false },
       updatedAt: Date,
     },

@@ -20,8 +20,69 @@ function wa_guess(name) {
   return '';
 }
 
+const BUTTON_TYPE = { URL: 'Website', PHONE_NUMBER: 'Call', QUICK_REPLY: 'Quick reply', COPY_CODE: 'Copy code' };
+
+/**
+ * Template buttons. Static ones (Call phone number, plain website link) need nothing.
+ * A website button whose URL ends in {{1}} needs a value: the private bill code or a fixed text.
+ */
+function UrlButtons({ form, set, template, billLinkBase }) {
+  const list = form.urlButtons || [];
+  const update = (i, patch) => set('urlButtons', list.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+  const tplButtons = template?.buttons || [];
+  const urlOf = (idx) => tplButtons.find((b) => b.index === idx)?.url || '';
+  const preview = (b) => {
+    const u = urlOf(b.index);
+    if (!u) return '';
+    const v = b.source === 'fixed' ? b.fixed || '' : 'Xy3...bill-code';
+    return u.replace(/\{\{\s*1\s*\}\}/, v);
+  };
+  const statics = tplButtons.filter((b) => !b.dynamic);
+  return (
+    <div className="space-y-2" data-testid="wa-buttons">
+      <p className="text-sm font-semibold">Buttons</p>
+      {statics.length > 0 && (
+        <p className="text-xs text-brand-900/60">{statics.map((b) => `"${b.text}" (${BUTTON_TYPE[b.type] || b.type})`).join(', ')}: fixed in the template, nothing to set.</p>
+      )}
+      {list.map((b, i) => (
+        <div key={i} className="space-y-1.5 rounded-xl border border-cream-200 p-3" data-testid="wa-url-button">
+          <div className="flex items-center gap-2">
+            <select className="input !w-auto shrink-0" value={b.index} onChange={(e) => update(i, { index: Number(e.target.value) })} aria-label="Which template button">
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>Button {n + 1}{tplButtons[n] ? `: ${tplButtons[n].text}` : ''}</option>)}
+            </select>
+            <span className="shrink-0 text-xs font-semibold">{'{{1}}'} =</span>
+            <select className="input" value={b.source} onChange={(e) => update(i, { source: e.target.value })} aria-label={`Value for button ${b.index + 1}`}>
+              <option value="fixed">Fixed text</option>
+              <option value="billToken">Private bill code</option>
+            </select>
+            <button type="button" className="rounded-lg p-2 text-brand-900/50 hover:bg-cream-100" onClick={() => set('urlButtons', list.filter((_, j) => j !== i))} aria-label="Remove button setting"><X className="h-4 w-4" /></button>
+          </div>
+          {b.source === 'fixed' && (
+            <Input value={b.fixed || ''} onChange={(e) => update(i, { fixed: e.target.value.replace(/\s+/g, '') })} placeholder="?from=whatsapp" aria-label={`Fixed text for button ${b.index + 1}`} data-testid="wa-button-fixed" />
+          )}
+          {b.source === 'billToken' && <p className="text-xs text-brand-900/55">Use this when the button URL in Meta is {billLinkBase}{'{{1}}'}.</p>}
+          {preview(b) && <p className="break-all text-xs text-brand-900/55">Opens: {preview(b)}</p>}
+        </div>
+      ))}
+      <Button
+        size="xs"
+        variant="ghost"
+        icon={Plus}
+        onClick={() => {
+          const used = new Set(list.map((b) => b.index));
+          const next = tplButtons.find((b) => b.dynamic && !used.has(b.index))?.index ?? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].find((n) => !used.has(n));
+          set('urlButtons', [...list, { index: next ?? 0, source: 'fixed', fixed: '?from=whatsapp' }]);
+        }}
+      >
+        Add website button with {'{{1}}'}
+      </Button>
+      {!template && <p className="text-xs text-brand-900/50">Tip: press Check setup, then Fill slots from template, to set the buttons for you.</p>}
+    </div>
+  );
+}
+
 /** Keys a template slot can be filled with (labels come from the server). */
-const FIELDS = ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'buttonParam', 'buttonIndex', 'autoSend'];
+const FIELDS = ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend'];
 
 /**
  * Owner settings for the WhatsApp Business Cloud API: keys, approved template and how its
@@ -35,6 +96,7 @@ export default function WhatsAppSettings() {
   const [token, setToken] = useState('');
   const [saving, setSaving] = useState(false);
   const [check, setCheck] = useState(null);
+  const [tpl, setTpl] = useState(null); // last template read from Meta, kept after Save for button previews
   const [checking, setChecking] = useState(false);
   const [testPhone, setTestPhone] = useState('');
   const [testing, setTesting] = useState(false);
@@ -74,7 +136,9 @@ export default function WhatsAppSettings() {
   const runCheck = async () => {
     setChecking(true);
     try {
-      setCheck(await settingsApi.checkWhatsapp());
+      const r = await settingsApi.checkWhatsapp();
+      setCheck(r);
+      if (r.template) setTpl(r.template);
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -96,8 +160,12 @@ export default function WhatsAppSettings() {
       bodyParams,
       paramNames: t.named ? [...t.bodyVars] : [],
       headerParam: t.headerHasVar ? (f.headerParam !== 'none' ? f.headerParam : 'restaurant') : 'none',
-      buttonParam: t.urlButtonIndex >= 0 ? 'billToken' : 'none',
-      buttonIndex: t.urlButtonIndex >= 0 ? t.urlButtonIndex : 0,
+      urlButtons: (t.buttons || []).filter((b) => b.dynamic).map((b) => {
+        const had = (f.urlButtons || []).find((x) => x.index === b.index);
+        if (had) return had;
+        // A button that points at our bill page gets the bill code; any other website gets a harmless tag.
+        return /\/bill\/\{\{\s*1\s*\}\}/.test(b.url) ? { index: b.index, source: 'billToken', fixed: '' } : { index: b.index, source: 'fixed', fixed: b.url.includes('?') ? 'whatsapp' : '?from=whatsapp' };
+      }),
     }));
     toast.success('Slots filled. Check what goes in each, then Save.');
   };
@@ -181,13 +249,10 @@ export default function WhatsAppSettings() {
                 {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </Field>
-            <Field label="Link button" hint={`Button URL in Meta: ${data.billLinkBase}{{1}}`}>
-              <select className="input" value={form.buttonParam} onChange={(e) => set('buttonParam', e.target.value)} data-testid="wa-button">
-                <option value="none">No link button</option>
-                <option value="billToken">Button opens the bill</option>
-              </select>
-            </Field>
+
           </div>
+
+          <UrlButtons form={form} set={set} template={check?.template || tpl} billLinkBase={data.billLinkBase} />
 
           <label className="flex items-center gap-2.5 text-sm font-semibold">
             <Toggle checked={!!form.autoSend} onChange={(v) => set('autoSend', v)} label="Send automatically after payment" />
@@ -212,7 +277,11 @@ export default function WhatsAppSettings() {
               <p className="font-bold">{check.template.name} · {check.template.language} · {check.template.status} · {check.template.category}</p>
               {check.template.headerText && <p className="mt-1 font-semibold">{check.template.headerText}</p>}
               <p className="mt-1 whitespace-pre-wrap">{check.template.bodyText}</p>
-              {check.template.urlButton && <p className="mt-1 text-brand-900/60">Button: {check.template.urlButton}</p>}
+              {(check.template.buttons || []).map((b) => (
+                <p key={b.index} className="mt-1 text-brand-900/60" data-testid="wa-check-button">
+                  Button {b.index + 1}: <strong>{b.text}</strong> · {BUTTON_TYPE[b.type] || b.type}{b.url ? ` · ${b.url}` : ''}{b.phone ? ` · ${b.phone}` : ''}{b.dynamic ? ' (needs {{1}})' : ''}
+                </p>
+              ))}
               {owner && <Button size="xs" variant="secondary" className="mt-2" onClick={fillFromTemplate} data-testid="wa-fill">Fill slots from template</Button>}
             </div>
           )}

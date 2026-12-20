@@ -229,8 +229,11 @@ const settings = {
     bodyParams: z.array(z.enum(WA_VALUES)).max(20).optional(),
     paramNames: z.array(z.string().trim().regex(/^[a-z0-9_]{1,60}$/)).max(20).optional(),
     headerParam: z.enum(['none', ...WA_VALUES]).optional(),
-    buttonParam: z.enum(['none', 'billToken']).optional(),
-    buttonIndex: z.coerce.number().int().min(0).max(9).optional(),
+    urlButtons: z.array(z.object({
+      index: z.coerce.number().int().min(0).max(9),
+      source: z.enum(['billToken', 'fixed']),
+      fixed: z.string().trim().max(200).regex(/^\S*$/, 'The button value cannot have spaces').optional(),
+    })).max(10).optional(),
     autoSend: z.boolean().optional(),
   }),
   whatsappTest: z.object({ phone: z.string().trim().min(10).max(20) }),
