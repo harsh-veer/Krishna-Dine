@@ -204,3 +204,41 @@ test('check setup also checks the thank-you and apology templates', async () => 
   assert.ok(r.problems.some((p) => /Apology template has 1 variable/.test(p)));
   assert.ok(!r.problems.some((p) => /Thank-you/.test(p)));
 });
+
+test('bill send: Call button never gets a parameter, website {{1}} button gets one at its real index', async () => {
+  wa.clearTemplateCache();
+  const tpl = { name: 'restaurant_bill', language: 'en', status: 'APPROVED', components: [
+    { type: 'BODY', text: 'Bill {{1}}' },
+    { type: 'BUTTONS', buttons: [
+      { type: 'PHONE_NUMBER', text: 'Reserve Table', phone_number: '+919876500000' },
+      { type: 'URL', text: 'Book Now', url: 'https://krishnaahotel.in/{{1}}' },
+    ] },
+  ] };
+  const posts = [];
+  const fake = async (url, opts = {}) => {
+    if (url.includes('message_templates')) return { ok: true, json: async () => ({ data: [tpl] }) };
+    posts.push(JSON.parse(opts.body));
+    return { ok: true, json: async () => ({ messages: [{ id: 'wamid.b' }] }) };
+  };
+  // Saved settings wrongly point at index 1 (the Call button) like the owner's error.
+  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '1', wabaId: '2', templateName: 'restaurant_bill', templateLang: 'en', bodyParams: ['bill'], urlButtons: [{ index: 1, source: 'fixed', fixed: '?x=1' }, { index: 0, source: 'billToken' }], updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
+  await wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l', buttonText: 'TOK' }, fake, c);
+  const btns = posts[0].template.components.filter((x) => x.type === 'button');
+  assert.deepEqual(btns, [{ type: 'button', sub_type: 'url', index: '1', parameters: [{ type: 'text', text: '?x=1' }] }], 'only the Book Now button (index 1 here), never the Call button');
+
+  // Without the WABA ID (template unknown) and a bad saved index: Meta refuses, we drop that button and retry once.
+  wa.clearTemplateCache();
+  const sent = [];
+  const meta = async (url, opts) => {
+    const b = JSON.parse(opts.body);
+    sent.push(b);
+    const bad = (b.template.components || []).find((x) => x.type === 'button' && x.index === '1');
+    if (bad) return { ok: false, status: 400, json: async () => ({ error: { code: 132018, message: "(#132018) There's an issue with the parameters in your template", error_data: { details: 'buttons: Button at index 1 is of type Call and does not support parameters' } } }) };
+    return { ok: true, json: async () => ({ messages: [{ id: 'wamid.ok' }] }) };
+  };
+  const c2 = wa.buildConfig({ mode: 'cloud', phoneNumberId: '1', templateName: 'restaurant_bill', templateLang: 'en', bodyParams: ['bill'], urlButtons: [{ index: 0, source: 'fixed', fixed: '?from=whatsapp' }, { index: 1, source: 'billToken' }], updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
+  const r = await wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l', buttonText: 'TOK' }, meta, c2);
+  assert.equal(r.messageId, 'wamid.ok');
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1].template.components.filter((x) => x.type === 'button').map((x) => x.index), ['0']);
+});

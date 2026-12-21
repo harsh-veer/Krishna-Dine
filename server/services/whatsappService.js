@@ -325,9 +325,53 @@ async function graph(c, path, { method = 'GET', body, fetchImpl = globalThis.fet
 async function sendViaCloud({ phone91, restaurant, order, link, buttonText }, fetchImpl = globalThis.fetch, config) {
   const c = config || cloudConfig();
   const values = templateValues({ restaurant, order, link });
-  const body = buildTemplatePayload(c, { phone91, values, buttonText });
-  const data = await graph(c, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body, fetchImpl });
+  // Build the buttons from the approved template itself (when the WABA ID is set), so only
+  // website buttons whose URL ends in {{1}} get a value, at their real position. Call and
+  // static buttons never get parameters.
+  const tpl = await fetchTemplate(c, c.template, c.lang, fetchImpl).catch(() => null);
+  let tc = { ...c, urlButtons: resolveUrlButtons(c.urlButtons, tpl) };
+  const post = (cfg) => graph(c, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body: buildTemplatePayload(cfg, { phone91, values, buttonText }), fetchImpl });
+  let data;
+  try {
+    data = await post(tc);
+  } catch (e) {
+    // "(#132018) ... Button at index 1 is of type Call and does not support parameters": drop that one and try once more.
+    const m = /index (\d+)[^.]*does not support parameters/i.exec(e.metaMessage || '');
+    if (e.metaCode !== 132018 || !m) throw e;
+    tc = { ...tc, urlButtons: tc.urlButtons.filter((b) => b.index !== Number(m[1])) };
+    data = await post(tc);
+  }
   return { messageId: data.messages && data.messages[0] && data.messages[0].id };
+}
+
+/** Approved templates read from Meta, kept for 10 minutes (keyed by account, name and language). */
+const TEMPLATE_CACHE = new Map();
+const TEMPLATE_TTL = 10 * 60 * 1000;
+async function fetchTemplate(c, name, lang, fetchImpl = globalThis.fetch) {
+  if (!c.wabaId || !c.token || !name) return null;
+  const key = `${c.wabaId}|${name}|${lang}`;
+  const hit = TEMPLATE_CACHE.get(key);
+  if (hit && Date.now() - hit.at < TEMPLATE_TTL) return hit.tpl;
+  const r = await graph(c, `${encodeURIComponent(c.wabaId)}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,language,category,components,parameter_format&limit=50`, { fetchImpl });
+  const found = (r.data || []).map(analyseTemplate).find((t) => t.name === name && t.language === lang) || null;
+  TEMPLATE_CACHE.set(key, { at: Date.now(), tpl: found });
+  return found;
+}
+
+/**
+ * Which buttons get a {{1}} value. With the template known: exactly its dynamic website buttons,
+ * using the owner's setting for that button or a safe default (bill code for a /bill/{{1}} URL,
+ * otherwise "?from=whatsapp"). Without it: the owner's settings as saved.
+ */
+function resolveUrlButtons(saved = [], tpl) {
+  if (!tpl || !Array.isArray(tpl.buttons)) return saved;
+  return tpl.buttons
+    .filter((b) => b.dynamic)
+    .map((b) => {
+      const own = saved.find((x) => x.index === b.index);
+      if (own && (own.source === 'billToken' || own.fixed)) return own;
+      return /\/bill\/\{\{\s*1\s*\}\}/.test(b.url) ? { index: b.index, source: 'billToken', fixed: '' } : { index: b.index, source: 'fixed', fixed: b.url.includes('?') ? 'whatsapp' : '?from=whatsapp' };
+    });
 }
 
 /** Reads a template's text and lists the variables it needs. */
@@ -373,6 +417,7 @@ function analyseTemplate(t) {
  * Returns a list of problems in plain words plus what was found.
  */
 async function checkSetup(c, fetchImpl = globalThis.fetch) {
+  TEMPLATE_CACHE.clear();
   const problems = [];
   const out = { ok: false, number: null, template: null, templates: [], problems };
   if (!c.token) problems.push('No access token yet.');
@@ -453,5 +498,5 @@ function checkReplyTemplate(list, t, label) {
 module.exports = {
   normalizeIndianMobile, newShareToken, isShareToken, billUrl, buildBillMessage, waLink,
   VALUE_KEYS, VALUE_LABELS, DEFAULT_BODY_PARAMS, templateValues, cleanParam, encryptSecret, decryptSecret,
-  buildConfig, normalizeUrlButtons, replyTemplate, replyKindFor, sendRatingReply, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, analyseTemplate, checkSetup,
+  buildConfig, normalizeUrlButtons, replyTemplate, replyKindFor, sendRatingReply, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, fetchTemplate, clearTemplateCache: () => TEMPLATE_CACHE.clear(), resolveUrlButtons, analyseTemplate, checkSetup,
 };

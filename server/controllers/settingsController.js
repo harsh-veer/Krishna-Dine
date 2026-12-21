@@ -97,6 +97,7 @@ exports.updateWhatsApp = async (req, res) => {
   }
   if (b.urlButtons !== undefined) w.buttonParam = 'none'; // the list replaces the old single setting
   w.updatedAt = new Date();
+  wa.clearTemplateCache();
   s.whatsapp = w;
   s.markModified('whatsapp');
   await s.save();
