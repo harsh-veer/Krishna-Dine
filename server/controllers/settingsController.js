@@ -61,6 +61,8 @@ function waView(s, c) {
     apology: c.apology,
     ratingAuto: c.ratingAuto,
     apologyMax: c.apologyMax,
+    ownerAlert: (({ phone91, ...a }) => a)(c.ownerAlert),
+    ownerAlertLog: ((s && s.ownerAlertLog) || []).slice(0, 15),
     envLocked: c.envLocked,
     apiVersion: c.apiVersion,
     valueOptions: wa.VALUE_KEYS.map((k) => ({ value: k, label: wa.VALUE_LABELS[k] })),
@@ -78,7 +80,7 @@ exports.updateWhatsApp = async (req, res) => {
   const s = await Settings.findOne({ key: 'restaurant' }).select('+whatsapp.accessToken');
   const b = req.body;
   const w = s.whatsapp || {};
-  for (const k of ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend', 'thanks', 'apology', 'ratingAuto', 'apologyMax']) {
+  for (const k of ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend', 'thanks', 'apology', 'ratingAuto', 'apologyMax', 'ownerAlert']) {
     if (b[k] !== undefined) w[k] = b[k];
   }
   if (b.clearToken) {
@@ -91,7 +93,9 @@ exports.updateWhatsApp = async (req, res) => {
   if (w.paramNames && w.paramNames.length && w.bodyParams && w.paramNames.length !== w.bodyParams.length) {
     throw ApiError.badRequest('Each template variable needs a value');
   }
-  for (const k of ['thanks', 'apology']) {
+  if (b.ownerAlert && b.ownerAlert.phone) b.ownerAlert.phone = wa.normalizeIndianMobile(b.ownerAlert.phone).slice(2);
+  if (b.ownerAlert && b.ownerAlert.enabled && !b.ownerAlert.phone) throw ApiError.badRequest('Enter the mobile number that should get the owner alerts');
+  for (const k of ['thanks', 'apology', 'ownerAlert']) {
     const t = b[k];
     if (t && t.paramNames && t.paramNames.length && t.paramNames.length !== t.bodyParams.length) throw ApiError.badRequest('Each template variable needs a value');
   }
@@ -126,4 +130,16 @@ exports.testWhatsApp = async (req, res) => {
   } catch (e) {
     throw ApiError.badRequest(e.message);
   }
+};
+
+/** Sends a sample owner alert (WhatsApp to the owner's number + phone notification) and says what happened. */
+exports.testOwnerAlert = async (_req, res) => {
+  const c = await wa.loadConfig();
+  if (!c.ownerAlert.phone91) throw ApiError.badRequest('Save the owner alert number first');
+  const sample = {
+    customerName: 'Test', customerPhone: '9876543210', invoiceNumber: 'TEST-001', orderNumber: 'TEST-001', tableNumber: '1', totalAmount: 450,
+    items: [{ name: 'Test item', quantity: 1 }], paymentStatus: 'paid', paymentMethod: 'cash',
+  };
+  const r = await require('../services/ownerAlertService').notifyOwner({ kind: 'test', ok: true, order: sample, config: c, force: true });
+  res.json({ success: true, data: r });
 };

@@ -419,3 +419,16 @@ Suggested templates (category Utility, English `en`, no header or buttons with v
 - Sorry, `kh_sorry`: `Dear {{1}}, we are sorry your meal at {{2}} was not up to the mark today. Your feedback has been shared with our kitchen, and we would love to make it right on your next visit.`
 
 Test: `PW_CHROMIUM=/usr/bin/google-chrome node e2e/rating-reply.cjs` (mock API, Vite on :5173) and `node --test server/tests/rating.test.js`.
+
+### Owner alerts (tell me when a message goes to a customer)
+
+Each time the app sends a bill, thank-you or sorry message to a customer through the Cloud API, the owner gets a WhatsApp on their own mobile, plus a free phone notification on the owner's logged-in devices (KD Staff app 1.1.0+ or the installed web app). Failed sends can alert too. The last 30 alerts show under **Recent alerts**. An alert problem never stops or delays the customer's message. Link mode (staff press Send themselves) gives no alert, because the app cannot know if it was sent.
+
+Setup in **Settings > WhatsApp bill > Alert me when a message goes to a customer**: turn it on, enter your personal mobile (not the business number, WhatsApp cannot message itself), enter the alert template name, Save, **Check setup**, **Fill slots from template**, Save, then **Send test alert**. Without a template the alert goes as plain text, which Meta only delivers within 24 hours of you sending any message to the business number.
+
+Suggested template `kh_owner_alert` (category Utility, English `en`, no header or buttons):
+`Krishna Dine update: {{1}}. Customer {{2}}, bill {{3}}, amount {{4}}, at {{5}}. No reply needed.`
+Samples: `Bill sent to customer on WhatsApp`, `+91 98765 43210`, `INV/2026-27/00042`, `₹450.00`, `21 Dec 2026, 7:30 pm`.
+Values: What was sent (`Bill sent to customer on WhatsApp`, `Thank-you message sent ...`, `Sorry message sent ...`, `Bill NOT sent to customer`), Customer mobile, Bill number, Bill total, Time sent.
+
+Test: `node --test server/tests/ownerAlert.unit.test.js` and `PW_CHROMIUM=/usr/bin/google-chrome node e2e/owner-alert.cjs` (mock API, Vite on :5173).

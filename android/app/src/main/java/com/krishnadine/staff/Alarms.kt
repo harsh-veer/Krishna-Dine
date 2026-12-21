@@ -21,6 +21,8 @@ object Alarms {
     const val CH_ALARM = "order_alarm_v1"
     const val CH_FALLBACK = "order_alarm_backup_v1"
     const val FALLBACK_ID = 5151
+    const val CH_INFO = "owner_info_v1"
+    const val INFO_ID = 5252
 
     val alarmAudio: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
@@ -49,7 +51,11 @@ object Alarms {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setBypassDnd(true)
         }
-        nm.createNotificationChannels(listOf(main, backup))
+        // Owner updates (WhatsApp bill / thank-you / sorry sent): normal sound, not an alarm.
+        val info = NotificationChannel(CH_INFO, "Owner updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "WhatsApp messages sent to customers, and ones that failed"
+        }
+        nm.createNotificationChannels(listOf(main, backup, info))
     }
 
     // ---- Checks shown on the setup screen and to the web panels
@@ -103,5 +109,33 @@ object Alarms {
         if (id != null) nmc.cancel(id, FALLBACK_ID)
         else c.getSystemService(NotificationManager::class.java).activeNotifications
             .filter { it.id == FALLBACK_ID }.forEach { nmc.cancel(it.tag, FALLBACK_ID) }
+    }
+
+    // ---- Plain owner updates
+
+    fun showInfo(c: Context, title: String, body: String, url: String, tag: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val key = tag.ifEmpty { "info-${System.currentTimeMillis()}" }
+        val open = PendingIntent.getActivity(
+            c, key.hashCode(),
+            MainActivity.openIntent(c, url.ifEmpty { "/admin/orders" }, stopAlarm = false).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(c, CH_INFO)
+            .setSmallIcon(R.drawable.ic_stat_order)
+            .setColor(0xFF5C2A12.toInt())
+            .setContentTitle(title.ifEmpty { "Krishna Dine" })
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(c).notify(key, INFO_ID, n)
+        } catch (_: SecurityException) {
+            // Notifications not allowed on this phone.
+        }
     }
 }

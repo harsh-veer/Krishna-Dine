@@ -43,7 +43,23 @@ const settingsSchema = new mongoose.Schema(
       apology: { templateName: String, templateLang: String, bodyParams: { type: [String], default: undefined }, paramNames: { type: [String], default: undefined } },
       ratingAuto: { type: Boolean, default: false },
       apologyMax: { type: Number, min: 1, max: 4, default: 3 },
+      // Alert to the owner's own number each time a bill / thank-you / sorry goes to a customer.
+      ownerAlert: {
+        enabled: { type: Boolean, default: false },
+        phone: { type: String, default: '' }, // 10-digit Indian mobile
+        templateName: { type: String, default: '' }, // empty = plain text (works only within 24 h of the owner messaging the business number)
+        templateLang: { type: String, default: 'en' },
+        bodyParams: { type: [String], default: undefined },
+        paramNames: { type: [String], default: undefined },
+        failures: { type: Boolean, default: true }, // also alert when a send fails
+        push: { type: Boolean, default: true }, // also a phone notification (KD Staff app / installed web app)
+      },
       updatedAt: Date,
+    },
+    // Last owner alerts (newest first), so the owner can see what went out and what failed.
+    ownerAlertLog: {
+      type: [{ _id: false, at: Date, event: String, kind: String, ok: Boolean, orderId: String, orderNumber: String, customer: String, whatsapp: String, push: String, error: String }],
+      default: [],
     },
   },
   { timestamps: true }

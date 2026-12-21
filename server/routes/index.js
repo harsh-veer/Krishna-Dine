@@ -136,6 +136,7 @@ router.get('/settings/whatsapp', authenticate, ADMIN, a(settings.getWhatsApp));
 router.put('/settings/whatsapp', authenticate, ADMIN, OWNER_WA, validate({ body: v.settings.whatsapp }), a(settings.updateWhatsApp));
 router.post('/settings/whatsapp/check', authenticate, ADMIN, a(settings.checkWhatsApp));
 router.post('/settings/whatsapp/test', authenticate, ADMIN, OWNER_WA, validate({ body: v.settings.whatsappTest }), a(settings.testWhatsApp));
+router.post('/settings/whatsapp/owner-alert-test', authenticate, ADMIN, OWNER_WA, a(settings.testOwnerAlert));
 
 // ---- Uploads
 router.post('/uploads', authenticate, ADMIN, imageUpload.single('image'), a(uploads.create));

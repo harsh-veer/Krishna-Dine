@@ -7,6 +7,7 @@ const { refreshTableStatus } = require('./orderService');
 const { getGateway } = require('./paymentGateway');
 const { toStaffOrder, toPublicBill } = require('./orderSerializer');
 const wa = require('./whatsappService');
+const { alertOwner } = require('./ownerAlertService');
 
 function financialYear(date = new Date()) {
   // Indian financial year runs April to March.
@@ -273,6 +274,8 @@ async function shareBillOnWhatsApp(orderId, { phone, auto = false } = {}) {
       warning = `${e.message}. Use the WhatsApp button to send it yourself.`;
       order.billShareError = e.message.slice(0, 300);
     }
+    // Tell the owner (their own WhatsApp / phone), after this send. Never delays or breaks it.
+    alertOwner({ kind: 'bill', ok: sent, order: order.toObject(), error: order.billShareError, config: cloud });
   }
 
   if (auto && !sent) {

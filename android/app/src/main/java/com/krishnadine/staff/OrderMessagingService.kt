@@ -9,6 +9,7 @@ import org.json.JSONObject
  * Receives the server's high-priority data messages, even with the phone locked or the app closed:
  *  - "new-order" / "test": start the looping alarm
  *  - "order-handled": someone accepted the order, stop ringing for it on this phone
+ *  - "info": a plain notification for the owner (e.g. a WhatsApp bill reached a customer), no alarm
  */
 class OrderMessagingService : FirebaseMessagingService() {
 
@@ -24,6 +25,7 @@ class OrderMessagingService : FirebaseMessagingService() {
                 Prefs.markSeen(this, alert.id)
                 AlarmService.ring(this, alert)
             }
+            "info" -> Alarms.showInfo(this, d["title"].orEmpty(), d["body"].orEmpty(), d["url"].orEmpty(), d["tag"].orEmpty())
             "order-handled" -> {
                 val id = d["orderId"].orEmpty()
                 if (id.isNotEmpty()) {

@@ -247,6 +247,12 @@ const settings = {
     apology: REPLY_TPL.optional(),
     ratingAuto: z.boolean().optional(),
     apologyMax: z.coerce.number().int().min(1).max(4).optional(),
+    ownerAlert: REPLY_TPL.extend({
+      enabled: z.boolean(),
+      phone: z.string().trim().max(20).refine((v) => !v || require('../services/whatsappService').normalizeIndianMobile(v), 'Enter a valid 10-digit Indian mobile number'),
+      failures: z.boolean().optional(),
+      push: z.boolean().optional(),
+    }).optional(),
   }),
   whatsappTest: z.object({ phone: z.string().trim().min(10).max(20) }),
 };

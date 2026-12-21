@@ -99,6 +99,7 @@ export const settingsApi = {
   updateWhatsapp: (body) => unwrap(api.put('/settings/whatsapp', body)),
   checkWhatsapp: () => unwrap(api.post('/settings/whatsapp/check', {})),
   testWhatsapp: (phone) => unwrap(api.post('/settings/whatsapp/test', { phone })),
+  testOwnerAlert: () => unwrap(api.post('/settings/whatsapp/owner-alert-test', {})),
 };
 
 export const pushApi = {

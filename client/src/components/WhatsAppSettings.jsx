@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { CheckCircle2, KeyRound, MessageCircle, Plus, Save, Search, Send, TriangleAlert, X } from 'lucide-react';
+import { BellRing, CheckCircle2, KeyRound, MessageCircle, Plus, Save, Search, Send, TriangleAlert, X } from 'lucide-react';
 import { Button, Field, Input, Spinner, Toggle } from './ui';
 import { settingsApi } from '../services/endpoints';
 import { errorMessage } from '../services/api';
@@ -89,6 +89,109 @@ function RatingReplies({ form, set, options, check }) {
   );
 }
 
+const OWNER_ALERT_DEFAULT = { enabled: false, phone: '', templateName: '', templateLang: 'en', bodyParams: ['event', 'customerPhone', 'bill', 'total', 'sentAt'], paramNames: [], failures: true, push: true };
+const fmtTime = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+
+/**
+ * Owner alerts: each time a bill / thank-you / sorry goes to a customer (or fails), the owner
+ * gets a WhatsApp on their own mobile and a phone notification. Shows the last alerts too.
+ */
+function OwnerAlerts({ form, set, options, check, log, owner, dirty }) {
+  const a = { ...OWNER_ALERT_DEFAULT, ...(form.ownerAlert || {}) };
+  const setA = (patch) => set('ownerAlert', { ...a, ...patch });
+  const named = a.paramNames?.length > 0;
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState(null);
+  const fill = () => {
+    const t = check?.ownerAlertTemplate;
+    if (!t) return;
+    const guess = ['event', 'customerPhone', 'bill', 'total', 'sentAt'];
+    setA({ bodyParams: t.bodyVars.map((_, i) => guess[i] || 'event'), paramNames: t.named ? [...t.bodyVars] : [] });
+  };
+  const test = async () => {
+    setTesting(true);
+    setResult(null);
+    try {
+      const r = await settingsApi.testOwnerAlert();
+      setResult(r);
+      if (r.whatsapp === 'sent') toast.success('Test alert sent. Check your WhatsApp.');
+      else toast.error(`WhatsApp alert: ${r.whatsapp}${r.error ? ` - ${r.error}` : ''}`, { duration: 9000 });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setTesting(false);
+    }
+  };
+  return (
+    <div className="space-y-3 border-t border-cream-200 pt-4" data-testid="wa-owner-alert">
+      <p className="flex items-center gap-2 text-sm font-bold"><BellRing className="h-4 w-4" /> Alert me when a message goes to a customer</p>
+      <label className="flex items-center gap-2.5 text-sm font-semibold">
+        <Toggle checked={a.enabled} onChange={(v) => setA({ enabled: v })} label="Owner alerts" />
+        Send me a WhatsApp each time a bill, thank-you or sorry is sent
+      </label>
+      {a.enabled && (
+        <>
+          <Field label="My mobile number (gets the alerts)" hint="Your personal WhatsApp number, not the business number.">
+            <Input type="tel" inputMode="tel" value={a.phone} onChange={(e) => setA({ phone: e.target.value })} placeholder="98765 43210" data-testid="wa-owner-phone" />
+          </Field>
+          <div className="grid grid-cols-[1fr_6.5rem] gap-2">
+            <Field label="Alert template (recommended)" hint="Empty = plain text, which only reaches you within 24 h of you messaging the business number.">
+              <Input value={a.templateName} onChange={(e) => setA({ templateName: e.target.value.trim().toLowerCase() })} placeholder="kh_owner_alert" data-testid="wa-owner-template" />
+            </Field>
+            <Field label="Language"><Input value={a.templateLang} onChange={(e) => setA({ templateLang: e.target.value.trim() })} placeholder="en" /></Field>
+          </div>
+          {a.templateName && (
+            <div className="space-y-2">
+              {(a.bodyParams || []).map((k, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="w-24 shrink-0 font-mono text-xs text-brand-900/70">{`{{${named ? a.paramNames[i] : i + 1}}}`}</span>
+                  <select className="input" value={k} onChange={(e) => setA({ bodyParams: a.bodyParams.map((x, j) => (j === i ? e.target.value : x)) })} aria-label={`Owner alert variable ${i + 1}`}>
+                    {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  {!named && <button type="button" className="rounded-lg p-2 text-brand-900/50 hover:bg-cream-100" onClick={() => setA({ bodyParams: a.bodyParams.filter((_, j) => j !== i) })} aria-label="Remove variable"><X className="h-4 w-4" /></button>}
+                </div>
+              ))}
+              <div className="flex flex-wrap gap-2">
+                {!named && <Button size="xs" variant="ghost" icon={Plus} onClick={() => setA({ bodyParams: [...(a.bodyParams || []), 'event'] })}>Add variable</Button>}
+                {check?.ownerAlertTemplate && <Button size="xs" variant="secondary" onClick={fill} data-testid="wa-owner-fill">Fill slots from template</Button>}
+              </div>
+            </div>
+          )}
+          <label className="flex items-center gap-2.5 text-sm font-semibold">
+            <Toggle checked={a.failures} onChange={(v) => setA({ failures: v })} label="Alert on failures" />
+            Also alert me when a message could NOT be sent
+          </label>
+          <label className="flex items-center gap-2.5 text-sm font-semibold">
+            <Toggle checked={a.push} onChange={(v) => setA({ push: v })} label="Phone notification" />
+            Also show a notification on my phone (KD Staff app / installed app, free)
+          </label>
+          {owner && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="secondary" icon={Send} loading={testing} disabled={dirty || !(form.ownerAlert && form.ownerAlert.enabled)} onClick={test} data-testid="wa-owner-test">Send test alert</Button>
+              {dirty && <span className="text-xs text-brand-900/55">Save first, then test.</span>}
+            </div>
+          )}
+          {result && (
+            <p className="rounded-xl bg-cream-50 p-2 text-xs" data-testid="wa-owner-test-result">
+              WhatsApp: <strong>{result.whatsapp}</strong>{result.via ? ` (${result.via})` : ''}{result.error ? ` - ${result.error}` : ''} · Notification: <strong>{result.push}</strong>
+            </p>
+          )}
+        </>
+      )}
+      {log?.length > 0 && (
+        <div className="space-y-1" data-testid="wa-owner-log">
+          <p className="text-xs font-semibold text-brand-900/70">Recent alerts</p>
+          {log.slice(0, 8).map((l, i) => (
+            <p key={i} className={`text-xs ${l.ok && l.whatsapp !== 'failed' ? 'text-brand-900/70' : 'text-amber-800'}`}>
+              {fmtTime(l.at)} · {l.event}{l.orderNumber ? ` · ${l.orderNumber}` : ''}{l.customer ? ` · ${l.customer}` : ''} · WhatsApp alert: {l.whatsapp}{l.error ? ` (${l.error})` : ''}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const BUTTON_TYPE = { URL: 'Website', PHONE_NUMBER: 'Call', QUICK_REPLY: 'Quick reply', COPY_CODE: 'Copy code' };
 
 /**
@@ -151,7 +254,7 @@ function UrlButtons({ form, set, template, billLinkBase }) {
 }
 
 /** Keys a template slot can be filled with (labels come from the server). */
-const FIELDS = ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend', 'thanks', 'apology', 'ratingAuto', 'apologyMax'];
+const FIELDS = ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend', 'thanks', 'apology', 'ratingAuto', 'apologyMax', 'ownerAlert'];
 
 /**
  * Owner settings for the WhatsApp Business Cloud API: keys, approved template and how its
@@ -192,6 +295,7 @@ export default function WhatsAppSettings() {
       if (token) body.accessToken = token.trim();
       if (!named) body.paramNames = [];
       for (const k of ['thanks', 'apology']) if (body[k] && !body[k].paramNames?.length) body[k] = { ...body[k], paramNames: [] };
+      if (body.ownerAlert) body.ownerAlert = { ...OWNER_ALERT_DEFAULT, ...body.ownerAlert, paramNames: body.ownerAlert.paramNames?.length ? body.ownerAlert.paramNames : [] };
       load(await settingsApi.updateWhatsapp(body));
       setToken('');
       setCheck(null);
@@ -330,6 +434,8 @@ export default function WhatsAppSettings() {
           </label>
 
           <RatingReplies form={form} set={set} options={options} check={check} />
+
+          <OwnerAlerts form={form} set={set} options={options} check={check} log={data.ownerAlertLog} owner={owner} dirty={dirty} />
         </fieldset>
       )}
 
@@ -357,14 +463,15 @@ export default function WhatsAppSettings() {
               {owner && <Button size="xs" variant="secondary" className="mt-2" onClick={fillFromTemplate} data-testid="wa-fill">Fill slots from template</Button>}
             </div>
           )}
-          {['thanksTemplate', 'apologyTemplate'].map((k) => check[k] && (
+          {['thanksTemplate', 'apologyTemplate', 'ownerAlertTemplate'].map((k) => check[k] && (
             <div key={k} className="rounded-xl bg-white/70 p-3 text-xs text-brand-900" data-testid={`wa-check-${k}`}>
-              <p className="font-bold">{k === 'thanksTemplate' ? 'Thank-you' : 'Apology'}: {check[k].name} · {check[k].language} · {check[k].status}</p>
+              <p className="font-bold">{{ thanksTemplate: 'Thank-you', apologyTemplate: 'Apology', ownerAlertTemplate: 'Owner alert' }[k]}: {check[k].name} · {check[k].language} · {check[k].status}</p>
               <p className="mt-1 whitespace-pre-wrap">{check[k].bodyText}</p>
             </div>
           ))}
           {check.problems.map((p, i) => <p key={i} className="flex gap-2"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /> {p}</p>)}
           {check.note && <p className="text-xs opacity-80">{check.note}</p>}
+          {check.ownerAlertNote && <p className="text-xs opacity-80">{check.ownerAlertNote}</p>}
           {check.ok && <p className="font-semibold">Everything matches. Send a test to be sure.</p>}
           {!check.template && check.templates?.length > 0 && <p className="text-xs">Approved templates: {check.templates.map((t) => `${t.name} (${t.language})`).join(', ')}</p>}
         </div>

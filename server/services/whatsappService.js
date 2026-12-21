@@ -104,11 +104,14 @@ const VALUE_LABELS = {
   phone: 'Restaurant phone',
   rating: 'Customer rating (4/5)',
   comment: 'Customer comment',
+  event: 'What was sent (Bill sent...)',
+  customerPhone: 'Customer mobile',
+  sentAt: 'Time sent',
 };
 const VALUE_KEYS = Object.keys(VALUE_LABELS);
 
 /** Fills every possible template value from the order. */
-function templateValues({ restaurant, order, link }) {
+function templateValues({ restaurant, order, link, extra = {} }) {
   const items = (order.items || []).map((i) => `${i.quantity} x ${i.name}`).join(', ');
   return {
     name: order.customerName || 'Guest',
@@ -123,6 +126,10 @@ function templateValues({ restaurant, order, link }) {
     phone: restaurant.phone || '',
     rating: order.feedback && order.feedback.rating ? `${order.feedback.rating}/5` : '',
     comment: (order.feedback && order.feedback.comment) || '',
+    event: '',
+    customerPhone: order.customerPhone ? `+91 ${String(order.customerPhone).slice(-10)}` : '',
+    sentAt: '',
+    ...extra,
   };
 }
 
@@ -184,6 +191,7 @@ function buildConfig(db = {}, e = process.env) {
     ratingAuto: !!w.ratingAuto,
     apologyMax: Math.max(1, Math.min(4, Number(w.apologyMax) || 3)),
     autoSend: !!w.autoSend,
+    ownerAlert: ownerAlertConfig(w.ownerAlert),
     envLocked: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WABA_ID', 'WHATSAPP_MODE'].filter((k) => String(e[k] || '').trim() && (k !== 'WHATSAPP_MODE' || String(e[k]).toLowerCase() === 'cloud')),
   };
   c.enabled = c.mode === 'cloud' && !!c.token && !!c.phoneNumberId;
@@ -215,6 +223,55 @@ function replyTemplate(t = {}) {
     bodyParams: Array.isArray(x.bodyParams) ? [...x.bodyParams] : [...DEFAULT_REPLY_PARAMS],
     paramNames: Array.isArray(x.paramNames) ? x.paramNames.filter(Boolean) : [],
   };
+}
+
+/**
+ * Alert to the owner's own WhatsApp each time a bill / thank-you / sorry reaches a customer.
+ * With a template name it sends that approved template (works any time). Without one it sends
+ * plain text, which Meta only delivers if the owner messaged the business number in the last 24 h.
+ */
+const DEFAULT_OWNER_ALERT_PARAMS = ['event', 'customerPhone', 'bill', 'total', 'sentAt'];
+function ownerAlertConfig(a = {}) {
+  const x = a || {};
+  return {
+    enabled: !!x.enabled,
+    phone: String(x.phone || ''),
+    phone91: normalizeIndianMobile(x.phone || ''),
+    templateName: String(x.templateName || '').trim(),
+    templateLang: String(x.templateLang || 'en').trim() || 'en',
+    bodyParams: Array.isArray(x.bodyParams) && x.bodyParams.length ? [...x.bodyParams] : [...DEFAULT_OWNER_ALERT_PARAMS],
+    paramNames: Array.isArray(x.paramNames) ? x.paramNames.filter(Boolean) : [],
+    failures: x.failures !== false,
+    push: x.push !== false,
+  };
+}
+
+/** The plain-text owner alert (used when no template is set). */
+function ownerAlertText(v) {
+  const lines = [`*${v.event}*`];
+  if (v.customerPhone) lines.push(`Customer: ${v.customerPhone}${v.name && v.name !== 'Guest' ? ` (${v.name})` : ''}`);
+  if (v.bill) lines.push(`Bill: ${v.bill}${v.table ? `  |  ${v.table}` : ''}`);
+  if (v.total && v.total !== money(0)) lines.push(`Amount: ${v.total}`);
+  if (v.rating) lines.push(`Rating: ${v.rating}`);
+  if (v.error) lines.push(`Reason: ${v.error}`);
+  lines.push(v.sentAt);
+  return lines.join('\n');
+}
+
+/** Sends the owner alert (template if set, else plain text). Throws on a Meta error. */
+async function sendOwnerAlert({ values }, fetchImpl = globalThis.fetch, config) {
+  const c = config || cloudConfig();
+  const a = c.ownerAlert || ownerAlertConfig();
+  if (!a.phone91) throw new Error('WhatsApp API: No owner alert number set in Settings.');
+  let body;
+  if (a.templateName) {
+    const tc = { ...c, template: a.templateName, lang: a.templateLang, bodyParams: a.bodyParams, paramNames: a.paramNames, headerParam: 'none', urlButtons: [] };
+    body = buildTemplatePayload(tc, { phone91: a.phone91, values });
+  } else {
+    body = { messaging_product: 'whatsapp', recipient_type: 'individual', to: a.phone91, type: 'text', text: { preview_url: false, body: ownerAlertText(values).slice(0, 4000) } };
+  }
+  const data = await graph(c, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body, fetchImpl });
+  return { messageId: data.messages && data.messages[0] && data.messages[0].id, via: a.templateName ? 'template' : 'text' };
 }
 
 /** Which reply a rating gets: apology for 1..apologyMax stars, thanks above. */
@@ -428,6 +485,12 @@ async function checkSetup(c, fetchImpl = globalThis.fetch) {
     const n = await graph(c, `${encodeURIComponent(c.phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating,name_status,code_verification_status,platform_type`, { fetchImpl });
     out.number = { display: n.display_phone_number, name: n.verified_name, quality: n.quality_rating, nameStatus: n.name_status, platform: n.platform_type };
     if (n.platform_type && n.platform_type !== 'CLOUD_API') problems.push(`This number is set up on ${n.platform_type}, not the Cloud API.`);
+    const a = c.ownerAlert;
+    if (a && a.enabled) {
+      if (!a.phone91) problems.push('Owner alerts are on but the alert number is missing.');
+      else if (String(n.display_phone_number || '').replace(/\D/g, '').endsWith(a.phone91.slice(2))) problems.push('The owner alert number is the business number itself. WhatsApp cannot send a message to its own number: use your personal mobile.');
+      if (!a.templateName) out.ownerAlertNote = 'Owner alerts have no template, so they go as plain text and only reach you within 24 hours of you sending any message to the business number.';
+    }
   } catch (e) {
     problems.push(e.message.replace(/^WhatsApp API: /, ''));
     return out;
@@ -443,6 +506,11 @@ async function checkSetup(c, fetchImpl = globalThis.fetch) {
       for (const [kind, label] of [['thanks', 'Thank-you'], ['apology', 'Apology']]) {
         const r = checkReplyTemplate(list, c[kind], label);
         out[`${kind}Template`] = r.template;
+        problems.push(...r.problems);
+      }
+      if (c.ownerAlert && c.ownerAlert.enabled && c.ownerAlert.templateName) {
+        const r = checkReplyTemplate(list, c.ownerAlert, 'Owner alert');
+        out.ownerAlertTemplate = r.template;
         problems.push(...r.problems);
       }
       const t = list.find((x) => x.name === c.template && x.language === c.lang) || null;
@@ -498,5 +566,5 @@ function checkReplyTemplate(list, t, label) {
 module.exports = {
   normalizeIndianMobile, newShareToken, isShareToken, billUrl, buildBillMessage, waLink,
   VALUE_KEYS, VALUE_LABELS, DEFAULT_BODY_PARAMS, templateValues, cleanParam, encryptSecret, decryptSecret,
-  buildConfig, normalizeUrlButtons, replyTemplate, replyKindFor, sendRatingReply, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, fetchTemplate, clearTemplateCache: () => TEMPLATE_CACHE.clear(), resolveUrlButtons, analyseTemplate, checkSetup,
+  buildConfig, normalizeUrlButtons, replyTemplate, ownerAlertConfig, ownerAlertText, sendOwnerAlert, istDateTime, DEFAULT_OWNER_ALERT_PARAMS, replyKindFor, sendRatingReply, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, fetchTemplate, clearTemplateCache: () => TEMPLATE_CACHE.clear(), resolveUrlButtons, analyseTemplate, checkSetup,
 };

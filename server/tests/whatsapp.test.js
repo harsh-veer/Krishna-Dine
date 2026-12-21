@@ -242,3 +242,41 @@ test('bill send: Call button never gets a parameter, website {{1}} button gets o
   assert.equal(sent.length, 2);
   assert.deepEqual(sent[1].template.components.filter((x) => x.type === 'button').map((x) => x.index), ['0']);
 });
+
+test('owner alert: config defaults, plain text and template payloads', async () => {
+  const off = wa.buildConfig({}, {}).ownerAlert;
+  assert.equal(off.enabled, false);
+  assert.equal(off.failures, true);
+  assert.deepEqual(off.bodyParams, wa.DEFAULT_OWNER_ALERT_PARAMS);
+
+  const db = { mode: 'cloud', phoneNumberId: '123', ownerAlert: { enabled: true, phone: '98765 00000', templateName: '', templateLang: 'en' } };
+  const c = { ...wa.buildConfig(db, { WHATSAPP_TOKEN: 'tok' }) };
+  assert.equal(c.ownerAlert.phone91, '919876500000');
+  const values = wa.templateValues({ restaurant, order: { ...order, customerPhone: '9123456789' }, link: '', extra: { event: 'Bill sent to customer on WhatsApp', sentAt: '21 Dec 2026, 7:30 pm' } });
+  assert.equal(values.customerPhone, '+91 9123456789');
+
+  const calls = [];
+  const fake = async (url, opts) => { calls.push({ url, body: JSON.parse(opts.body) }); return { ok: true, json: async () => ({ messages: [{ id: 'wamid.1' }] }) }; };
+  const r1 = await wa.sendOwnerAlert({ values }, fake, c);
+  assert.equal(r1.via, 'text');
+  assert.equal(calls[0].body.to, '919876500000');
+  assert.equal(calls[0].body.type, 'text');
+  assert.match(calls[0].body.text.body, /\*Bill sent to customer on WhatsApp\*/);
+  assert.match(calls[0].body.text.body, /Customer: \+91 9123456789 \(Ravi\)/);
+  assert.match(calls[0].body.text.body, /₹520\.00/);
+
+  const c2 = wa.buildConfig({ ...db, ownerAlert: { ...db.ownerAlert, templateName: 'kh_owner_alert' } }, { WHATSAPP_TOKEN: 'tok' });
+  const r2 = await wa.sendOwnerAlert({ values }, fake, c2);
+  assert.equal(r2.via, 'template');
+  const t = calls[1].body.template;
+  assert.equal(t.name, 'kh_owner_alert');
+  assert.deepEqual(t.components, [{ type: 'body', parameters: ['Bill sent to customer on WhatsApp', '+91 9123456789', 'INV/2026-27/00007', '₹520.00', '21 Dec 2026, 7:30 pm'].map((text) => ({ type: 'text', text })) }]);
+});
+
+test('owner alert: check setup warns when the alert number is the business number', async () => {
+  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '123', ownerAlert: { enabled: true, phone: '9876500000' } }, { WHATSAPP_TOKEN: 'tok' });
+  const fake = async () => ({ ok: true, json: async () => ({ display_phone_number: '+91 98765 00000', verified_name: 'KH', platform_type: 'CLOUD_API' }) });
+  const r = await wa.checkSetup(c, fake);
+  assert.ok(r.problems.some((p) => /business number itself/.test(p)), r.problems.join(' | '));
+  assert.match(r.ownerAlertNote, /24 hours/);
+});

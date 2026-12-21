@@ -1,6 +1,6 @@
 /* Service worker: lets the app install, shows the cached shell if the network drops,
    and shows background order alerts (Web Push). API and socket traffic is never cached. */
-const CACHE = 'krishna-dine-shell-v3';
+const CACHE = 'krishna-dine-shell-v4';
 const API = new URL(self.location).searchParams.get('api') || '';
 
 self.addEventListener('install', (e) => {
@@ -26,18 +26,20 @@ self.addEventListener('push', (e) => {
     .matchAll({ type: 'window', includeUncontrolled: true })
     .then((list) => list.forEach((c) => c.postMessage({ type: d.type || 'new-order', orderId: d.orderId })))
     .catch(() => {});
+  // "info" = a plain update for the owner (e.g. a WhatsApp bill went to a customer): no long buzz.
+  const info = d.type === 'info';
   const show = self.registration.showNotification(d.title || 'New order', {
     body: d.body || '',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     tag: d.tag || 'order',
     renotify: true,
-    requireInteraction: true,
+    requireInteraction: !info,
     silent: false,
     timestamp: Date.now(),
-    vibrate: [800, 300, 800, 300, 800, 300, 800, 300, 800],
+    vibrate: info ? [200] : [800, 300, 800, 300, 800, 300, 800, 300, 800],
     data: { url: d.url || '/kitchen' },
-    actions: [{ action: 'open', title: 'Open order' }],
+    actions: [{ action: 'open', title: info ? 'Open' : 'Open order' }],
   });
   e.waitUntil(Promise.all([tell, show]));
 });
