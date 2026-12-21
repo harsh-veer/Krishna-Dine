@@ -1,6 +1,7 @@
 'use strict';
 const { Order, Settings } = require('../models');
 const wa = require('./whatsappService');
+const plain = (d) => (d && typeof d.toObject === 'function' ? d.toObject() : d);
 const { alertOwner } = require('./ownerAlertService');
 const ApiError = require('../utils/ApiError');
 const { emitOrderEvent } = require('../sockets/emitter');
@@ -78,7 +79,7 @@ async function sendRatingReply(orderId, { kind, phone, auto = false } = {}) {
   } catch (e) {
     // Not sent: release the claim so the owner can try again, and keep the reason.
     await Order.updateOne({ _id: order._id }, { $set: { feedbackReply: { error: e.message.slice(0, 300) } } });
-    alertOwner({ kind: k, ok: false, order: claimed.toObject(), error: e.message, config: c });
+    alertOwner({ kind: k, ok: false, order: plain(claimed), error: e.message, config: c });
     emitOrderEvent('order-updated', claimed, { reason: 'rating-reply-failed' });
     if (auto) return { sent: false, error: e.message };
     throw ApiError.badRequest(e.message.replace(/^WhatsApp API: /, ''));
@@ -89,7 +90,7 @@ async function sendRatingReply(orderId, { kind, phone, auto = false } = {}) {
   await Order.updateOne({ _id: order._id }, { $set: set });
   Object.assign(claimed, set);
   emitOrderEvent('order-updated', claimed, { reason: 'rating-reply' });
-  alertOwner({ kind: k, ok: true, order: claimed.toObject(), config: c });
+  alertOwner({ kind: k, ok: true, order: plain(claimed), config: c });
   return { sent: true, kind: k, phone: `+${phone91}`, feedbackReply: { kind: k, at: reply.at, auto } };
 }
 

@@ -318,7 +318,7 @@ function buildTemplatePayload(c, { phone91, values, buttonText }) {
   if (c.bodyParams.length) components.push({ type: 'body', parameters: c.bodyParams.map(param) });
   for (const btn of c.urlButtons || []) {
     // The value is added to the end of the button's URL, so no spaces.
-    const v = (btn.source === 'fixed' ? btn.fixed : buttonText || '').replace(/\s+/g, '');
+    const v = (btn.source === 'fixed' ? btn.fixed || '?from=whatsapp' : buttonText || '').replace(/\s+/g, '');
     if (!v) continue;
     components.push({ type: 'button', sub_type: 'url', index: String(btn.index), parameters: [{ type: 'text', text: v.slice(0, 2000) }] });
   }
@@ -388,17 +388,43 @@ async function sendViaCloud({ phone91, restaurant, order, link, buttonText }, fe
   const tpl = await fetchTemplate(c, c.template, c.lang, fetchImpl).catch(() => null);
   let tc = { ...c, urlButtons: resolveUrlButtons(c.urlButtons, tpl) };
   const post = (cfg) => graph(c, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body: buildTemplatePayload(cfg, { phone91, values, buttonText }), fetchImpl });
+  // If the template could not be read, Meta's answer tells us the real button layout. Fix and retry (max 3 tries):
+  //  #132018 "Button at index 1 is of type Call and does not support parameters" -> drop that button's value
+  //  #131008 "Button at index 0 of type Url requires a parameter"                -> add a value for that button
   let data;
-  try {
-    data = await post(tc);
-  } catch (e) {
-    // "(#132018) ... Button at index 1 is of type Call and does not support parameters": drop that one and try once more.
-    const m = /index (\d+)[^.]*does not support parameters/i.exec(e.metaMessage || '');
-    if (e.metaCode !== 132018 || !m) throw e;
-    tc = { ...tc, urlButtons: tc.urlButtons.filter((b) => b.index !== Number(m[1])) };
-    data = await post(tc);
+  let spare = null; // a value taken off a wrong button, moved to the button that needs it
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      data = await post(tc);
+      break;
+    } catch (e) {
+      const fixed = attempt < 3 ? fixButtonsFromError(tc.urlButtons, e, spare) : null;
+      if (!fixed) throw e;
+      tc = { ...tc, urlButtons: fixed.buttons };
+      spare = fixed.spare || spare;
+    }
   }
   return { messageId: data.messages && data.messages[0] && data.messages[0].id };
+}
+
+/** Works out new button settings from Meta's refusal, or null if the error is not about buttons. */
+function fixButtonsFromError(buttons, e, spare) {
+  const msg = e.metaMessage || '';
+  const noParams = /index (\d+)[^.]*does not support parameters/i.exec(msg);
+  if (e.metaCode === 132018 && noParams) {
+    const i = Number(noParams[1]);
+    const taken = buttons.find((b) => b.index === i);
+    if (!taken) return null;
+    return { buttons: buttons.filter((b) => b.index !== i), spare: taken };
+  }
+  const needs = /index (\d+) of type Url requires a parameter/i.exec(msg);
+  if ((e.metaCode === 131008 || e.metaCode === 132000 || needs) && needs) {
+    const i = Number(needs[1]);
+    if (buttons.some((b) => b.index === i && (b.source === 'billToken' || b.fixed))) return null; // already had one: something else is wrong
+    const from = spare || buttons.find((b) => b.source === 'billToken' || b.fixed) || { source: 'fixed', fixed: '?from=whatsapp' };
+    return { buttons: [...buttons.filter((b) => b.index !== i), { index: i, source: from.source, fixed: from.fixed || '' }].sort((a, b) => a.index - b.index) };
+  }
+  return null;
 }
 
 /** Approved templates read from Meta, kept for 10 minutes (keyed by account, name and language). */

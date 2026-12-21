@@ -7,6 +7,7 @@ const { refreshTableStatus } = require('./orderService');
 const { getGateway } = require('./paymentGateway');
 const { toStaffOrder, toPublicBill } = require('./orderSerializer');
 const wa = require('./whatsappService');
+const plain = (d) => (d && typeof d.toObject === 'function' ? d.toObject() : d);
 const { alertOwner } = require('./ownerAlertService');
 
 function financialYear(date = new Date()) {
@@ -275,7 +276,7 @@ async function shareBillOnWhatsApp(orderId, { phone, auto = false } = {}) {
       order.billShareError = e.message.slice(0, 300);
     }
     // Tell the owner (their own WhatsApp / phone), after this send. Never delays or breaks it.
-    alertOwner({ kind: 'bill', ok: sent, order: order.toObject(), error: order.billShareError, config: cloud });
+    alertOwner({ kind: 'bill', ok: sent, order: plain(order), error: order.billShareError, config: cloud });
   }
 
   if (auto && !sent) {

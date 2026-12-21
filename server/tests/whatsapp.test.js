@@ -280,3 +280,40 @@ test('owner alert: check setup warns when the alert number is the business numbe
   assert.ok(r.problems.some((p) => /business number itself/.test(p)), r.problems.join(' | '));
   assert.match(r.ownerAlertNote, /24 hours/);
 });
+
+test('bill send without the template: fixes both Meta button errors (#132018 Call, #131008 Url needs value)', async () => {
+  wa.clearTemplateCache();
+  // Real layout: index 0 = website https://krishnaahotel.in/{{1}}, index 1 = Call.
+  const meta = (sent) => async (url, opts) => {
+    const b = JSON.parse(opts.body);
+    sent.push(b);
+    const btns = (b.template.components || []).filter((x) => x.type === 'button');
+    if (btns.some((x) => x.index === '1')) return { ok: false, status: 400, json: async () => ({ error: { code: 132018, message: "(#132018) There's an issue with the parameters in your template", error_data: { details: 'buttons: Button at index 1 is of type Call and does not support parameters' } } }) };
+    if (!btns.some((x) => x.index === '0')) return { ok: false, status: 400, json: async () => ({ error: { code: 131008, message: '(#131008) Required parameter is missing', error_data: { details: 'buttons: Button at index 0 of type Url requires a parameter' } } }) };
+    return { ok: true, json: async () => ({ messages: [{ id: 'wamid.ok' }] }) };
+  };
+  const base = { mode: 'cloud', phoneNumberId: '1', templateName: 'restaurant_bill', templateLang: 'en', bodyParams: ['bill'], updatedAt: new Date() };
+  const send = (cfg, sent) => wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l', buttonText: 'TOK' }, meta(sent), wa.buildConfig(cfg, { WHATSAPP_TOKEN: 't' }));
+
+  // Saved value on the wrong button (index 1): it is moved to the website button.
+  let sent = [];
+  assert.equal((await send({ ...base, urlButtons: [{ index: 1, source: 'fixed', fixed: '?from=whatsapp' }] }, sent)).messageId, 'wamid.ok');
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent[2].template.components.filter((x) => x.type === 'button'), [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '?from=whatsapp' }] }]);
+
+  // Nothing saved for buttons: the website button gets the safe default.
+  sent = [];
+  assert.equal((await send(base, sent)).messageId, 'wamid.ok');
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].template.components.find((x) => x.type === 'button').parameters[0].text, '?from=whatsapp');
+
+  // Saved with an empty fixed text: still sends a value first time.
+  sent = [];
+  await send({ ...base, urlButtons: [{ index: 0, source: 'fixed', fixed: '' }] }, sent);
+  assert.equal(sent.length, 1);
+
+  // Right setting: one call, Call button untouched.
+  sent = [];
+  await send({ ...base, urlButtons: [{ index: 0, source: 'fixed', fixed: '?from=whatsapp' }] }, sent);
+  assert.equal(sent.length, 1);
+});
