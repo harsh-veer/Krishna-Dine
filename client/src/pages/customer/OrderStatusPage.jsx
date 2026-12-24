@@ -163,7 +163,7 @@ export default function OrderStatusPage() {
           {order.specialInstructions && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{t('order.note', { n: order.specialInstructions })}</p>}
           <div className="mt-4 space-y-1 border-t border-dashed border-cream-300 pt-3 text-sm text-brand-900/70">
             <div className="flex justify-between"><span>{t('order.subtotal')}</span><span>{formatINR(order.subtotal)}</span></div>
-            {order.discount > 0 && <div className="flex justify-between font-semibold text-gold-600" data-testid="order-discount"><span>{t('order.discount', { p: order.discountRate })}</span><span>− {formatINR2(order.discount)}</span></div>}
+            {order.discount > 0 && <div className="flex justify-between font-semibold text-gold-600" data-testid="order-discount"><span>{t(order.discountSource === 'christmas' ? 'xmas.discount' : 'order.discount', { p: order.discountRate })}</span><span>− {formatINR2(order.discount)}</span></div>}
             {order.serviceCharge > 0 && <div className="flex justify-between"><span>{t('order.service')}</span><span>{formatINR(order.serviceCharge)}</span></div>}
             {order.tax > 0 && <div className="flex justify-between"><span>{t('order.gst', { p: order.gstRate })}</span><span>{formatINR(order.tax)}</span></div>}
             {order.roundOff !== 0 && <div className="flex justify-between"><span>{t('order.round')}</span><span>{formatINR(order.roundOff)}</span></div>}

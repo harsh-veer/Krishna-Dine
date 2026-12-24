@@ -219,6 +219,10 @@ const settings = {
     serviceChargeEnabled: z.boolean().optional(),
     gameEnabled: z.boolean().optional(),
     gameMaxDiscount: z.coerce.number().int().min(1).max(5).optional(),
+    christmasEnabled: z.boolean().optional(),
+    christmasMinDiscount: z.coerce.number().int().min(5).max(10).optional(),
+    christmasMaxDiscount: z.coerce.number().int().min(5).max(10).optional(),
+    christmasEndsAt: z.union([z.literal('').transform(() => null), z.null(), z.coerce.date()]).optional(), // '' or null = no end time
     serviceChargeRate: z.coerce.number().min(0).max(20).optional(),
     roundTotal: z.boolean().optional(),
     invoiceFooter: trimmed(200).optional(),

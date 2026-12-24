@@ -26,7 +26,7 @@ const settings = { restaurantName: restaurant.name, brandName: 'Krishna Dine', a
 let flipCalls = 0;
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const errors = [];
   await ctx.route('**/socket.io/**', (r) => r.abort());

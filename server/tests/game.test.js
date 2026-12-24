@@ -115,13 +115,13 @@ test('no discount leaves totals exactly as before', () => {
   assert.equal(t.totalAmount, 546);
 });
 
-test('discount comes off the subtotal before service charge and is capped at 5%', () => {
+test('discount comes off the subtotal before service charge and is capped at 10%', () => {
   const t = computeTotals(items, { serviceChargeRate: 5, roundTotal: false, discountRate: 4 });
   assert.equal(t.discount, 20.8);
   assert.equal(t.serviceCharge, 24.96); // 5% of 499.20
   assert.equal(t.totalAmount, 524.16);
-  assert.equal(computeTotals(items, { discountRate: 50 }).discountRate, 5);
-  assert.equal(computeTotals(items, { discountRate: 50 }).discount, 26);
+  assert.equal(computeTotals(items, { discountRate: 50 }).discountRate, 10);
+  assert.equal(computeTotals(items, { discountRate: 50 }).discount, 52);
   assert.equal(computeTotals(items, { discountRate: -3 }).discount, 0);
   const rounded = computeTotals(items, { roundTotal: true, discountRate: 3 }); // 520 - 15.60 = 504.40
   assert.equal(rounded.totalAmount, 504);
@@ -291,4 +291,81 @@ test('discount can never be applied twice', async () => {
   assert.equal(await game.applyDiscountToOrder(id, 3), true);
   assert.equal(await game.applyDiscountToOrder(id, 5), false);
   assert.equal(db.orders.get(id).discountRate, 3);
+});
+
+// ---- Christmas Eve offer (Santa's gift, 5-10%)
+test('christmas offer: on/off, end time and range', () => {
+  assert.equal(game.christmasOffer({}).active, false);
+  const on = game.christmasOffer({ christmasEnabled: true, christmasMinDiscount: 5, christmasMaxDiscount: 10 });
+  assert.deepEqual([on.active, on.minDiscount, on.maxDiscount], [true, 5, 10]);
+  const past = game.christmasOffer({ christmasEnabled: true, christmasEndsAt: new Date(Date.now() - 1000) });
+  assert.equal(past.active, false);
+  const future = game.christmasOffer({ christmasEnabled: true, christmasEndsAt: new Date(Date.now() + 60000) });
+  assert.equal(future.active, true);
+  const swapped = game.christmasOffer({ christmasEnabled: true, christmasMinDiscount: 9, christmasMaxDiscount: 6 });
+  assert.deepEqual([swapped.minDiscount, swapped.maxDiscount], [6, 9]);
+  assert.equal(game.christmasOffer({ christmasEnabled: true, christmasMaxDiscount: 40 }).maxDiscount, 10);
+});
+
+test('christmas gift is 5-10% for a win and never outside the owner range', () => {
+  const x = (turns, max = 10, min = 5) => game.discountFor(turns, max, { theme: 'christmas', minDiscount: min });
+  assert.equal(x(6), 10);
+  assert.equal(x(8), 10);
+  assert.equal(x(9), 9);
+  assert.equal(x(10), 8);
+  assert.equal(x(12), 7);
+  assert.equal(x(14), 6);
+  assert.equal(x(40), 5);
+  assert.equal(x(6, 8), 8);
+  assert.equal(x(40, 10, 7), 7);
+  assert.equal(x(6, 99), 10);
+  // The everyday game is untouched.
+  assert.equal(game.discountFor(6, 5), 5);
+  assert.equal(game.discountFor(6, 9), 5);
+});
+
+test('christmas offer: festive cards, Santa gift applied to the bill, once', async () => {
+  db.settings = { gameEnabled: true, gameMaxDiscount: 5, roundTotal: true, christmasEnabled: true, christmasMinDiscount: 5, christmasMaxDiscount: 10 };
+  const id = addOrder();
+  const info = await game.getGame(id);
+  assert.equal(info.theme, 'christmas');
+  assert.equal(info.maxDiscount, 10);
+  assert.equal(info.minDiscount, 5);
+  const st = await game.startGame(id);
+  assert.equal(st.theme, 'christmas');
+  const deck = db.sessions.values().next().value.deck;
+  for (const k of deck) assert.ok(game.CHRISTMAS_CARDS.includes(k));
+  const last = await playPerfectly(id);
+  assert.equal(last.outcome, 'won');
+  assert.ok(last.state.discountRate >= 5 && last.state.discountRate <= 10);
+  assert.equal(last.state.applied, true);
+  const o = db.orders.get(id);
+  assert.equal(o.discountSource, 'christmas');
+  assert.equal(o.discountRate, last.state.discountRate);
+  assert.equal(o.discount, Math.round(520 * last.state.discountRate) / 100);
+  assert.match(o.statusHistory.at(-1).note, /Santa/);
+  // Second game for the same order is refused / returns the same finished one.
+  const again = await game.startGame(id);
+  assert.equal(again.status, 'won');
+});
+
+test('christmas offer runs even when the everyday game is off, and not after it ends', async () => {
+  db.settings = { gameEnabled: false, gameMaxDiscount: 5, christmasEnabled: true };
+  const id = addOrder();
+  assert.equal((await game.getGame(id)).eligible, true);
+  db.settings = { gameEnabled: false, gameMaxDiscount: 5, christmasEnabled: true, christmasEndsAt: new Date(Date.now() - 1) };
+  const info = await game.getGame(id);
+  assert.equal(info.enabled, false);
+  assert.equal(info.eligible, false);
+  await assert.rejects(game.startGame(id), /not available/);
+});
+
+test('a classic game started before the offer keeps the classic 1-5% rules', async () => {
+  const id = addOrder();
+  await game.startGame(id);
+  db.settings = { ...db.settings, christmasEnabled: true };
+  const last = await playPerfectly(id);
+  assert.equal(last.state.theme, 'classic');
+  assert.ok(last.state.discountRate <= 5);
+  assert.equal(db.orders.get(id).discountSource, 'game');
 });

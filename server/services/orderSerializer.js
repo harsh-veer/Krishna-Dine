@@ -80,6 +80,7 @@ function toPublicBill(o) {
     subtotal: o.subtotal,
     discountRate: o.discountRate || 0,
     discount: o.discount || 0,
+    discountSource: o.discountSource || null,
     serviceChargeRate: o.serviceChargeRate,
     serviceCharge: o.serviceCharge,
     gstRate: o.gstRate,

@@ -8,6 +8,7 @@ import { createSocket } from '../../services/socket';
 import Logo from '../../components/Logo';
 import LanguageToggle from '../../components/LanguageToggle';
 import MenuHero from '../../components/MenuHero';
+import { ChristmasBanner } from '../../components/Christmas';
 import Reveal from '../../components/Reveal';
 import { useI18n } from '../../i18n';
 import MenuItemCard from './MenuItemCard';
@@ -157,6 +158,7 @@ function TableMenu({ table, tableToken }) {
   return (
     <div className="mx-auto min-h-screen max-w-lg bg-poster pb-32">
       <MenuHero table={table} lastOrderId={recent[0]?.id} />
+      <ChristmasBanner offer={settings?.christmasOffer} />
       <header className="sticky top-0 z-30 mt-3 border-b border-[#EBD5C3] bg-[#F8ECE0]/95 backdrop-blur">
         <div className="px-4 pb-2">
           <label className="relative block">

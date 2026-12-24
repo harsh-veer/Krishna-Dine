@@ -19,6 +19,12 @@ const settingsSchema = new mongoose.Schema(
     // Customer game after ordering: win up to gameMaxDiscount percent off the bill (hard cap 5).
     gameEnabled: { type: Boolean, default: true },
     gameMaxDiscount: { type: Number, min: 1, max: 5, default: 5 },
+    // Christmas Eve offer: while on, the game turns into Santa's game and a win gives
+    // christmasMinDiscount..christmasMaxDiscount percent off (5-10). Switches itself off at christmasEndsAt.
+    christmasEnabled: { type: Boolean, default: false },
+    christmasMinDiscount: { type: Number, min: 1, max: 10, default: 5 },
+    christmasMaxDiscount: { type: Number, min: 1, max: 10, default: 10 },
+    christmasEndsAt: { type: Date, default: null },
     vapidPublicKey: { type: String, default: '' },
     vapidPrivateKey: { type: String, default: '', select: false },
     // WhatsApp Business Cloud API (owner sets this in Settings; env vars can override the secrets).

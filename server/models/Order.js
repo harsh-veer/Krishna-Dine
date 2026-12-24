@@ -38,10 +38,10 @@ const orderSchema = new mongoose.Schema(
     specialInstructions: { type: String, trim: true, maxlength: 500, default: '' },
 
     subtotal: { type: Number, required: true },
-    // Discount won in the customer game (percent of subtotal, never above 5). 0 = no discount.
-    discountRate: { type: Number, default: 0, min: 0, max: 5 },
+    // Discount won in the customer game (percent of subtotal; up to 5, or up to 10 in the Christmas offer). 0 = none.
+    discountRate: { type: Number, default: 0, min: 0, max: 10 },
     discount: { type: Number, default: 0 },
-    discountSource: { type: String, enum: ['game', null], default: null },
+    discountSource: { type: String, enum: ['game', 'christmas', null], default: null },
     serviceChargeRate: { type: Number, default: 0 },
     serviceCharge: { type: Number, default: 0 },
     gstRate: { type: Number, default: 0 },

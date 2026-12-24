@@ -1,13 +1,14 @@
 'use strict';
 const { toPaise, toRupees, percentOf } = require('../utils/money');
 
-// Hard ceiling for any bill discount, whatever the settings say.
-const MAX_DISCOUNT_RATE = 5;
+// Hard ceiling for any bill discount, whatever the settings say. The everyday game stops at 5%;
+// only the Christmas offer (Santa's gift) can go up to 10%.
+const MAX_DISCOUNT_RATE = 10;
 
 /**
  * Computes totals from line items. Prices are tax-exclusive.
  * No GST is charged; the gst fields are kept at zero so older orders and reports stay readable.
- * `discountRate` (percent, from the customer game, 0 to 5) comes off the food subtotal before any
+ * `discountRate` (percent, from the customer game, 0 to 10) comes off the food subtotal before any
  * service charge. With a rate of 0 the result is exactly what it was before discounts existed.
  */
 function computeTotals(items, { serviceChargeRate = 0, roundTotal = true, discountRate = 0 } = {}) {

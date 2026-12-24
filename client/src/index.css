@@ -88,3 +88,20 @@
 @keyframes game-match { 0% { transform: rotateY(180deg) scale(1); } 50% { transform: rotateY(180deg) scale(1.08); } 100% { transform: rotateY(180deg) scale(1); } }
 .game-card-inner.is-matched { animation: game-match 0.35s ease-out; }
 @media (prefers-reduced-motion: reduce) { .game-card-inner { transition: none; } .game-card-inner.is-matched { animation: none; } }
+
+/* Christmas Eve offer: falling snow, Santa bob, gift box that opens. */
+.xmas-bg { background: radial-gradient(120% 90% at 20% 0%, #c62828 0%, #8e1b1b 55%, #5a1010 100%); }
+.xmas-snow { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.xmas-snow i { position: absolute; top: -10px; width: 6px; height: 6px; border-radius: 9999px; background: #fff; opacity: 0.85; animation: xmas-fall linear infinite; }
+@keyframes xmas-fall { to { transform: translate3d(14px, 260px, 0); opacity: 0.2; } }
+.xmas-santa { display: inline-block; animation: xmas-bob 1.6s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes xmas-bob { 0%, 100% { transform: rotate(-6deg) translateY(0); } 50% { transform: rotate(6deg) translateY(-4px); } }
+.xmas-tag { background: linear-gradient(90deg, #1b5e20, #2e7d32); }
+.xmas-gift { position: relative; display: inline-flex; flex-direction: column; align-items: center; }
+.xmas-gift-lid { display: block; transition: transform 0.6s cubic-bezier(.3,1.6,.5,1); }
+.xmas-gift.is-open .xmas-gift-lid { transform: translate(-46px, -18px) rotate(-40deg); opacity: 0; transition: transform 0.6s cubic-bezier(.3,1.6,.5,1), opacity 0.4s 0.4s; }
+.xmas-gift-prize { opacity: 0; transform: scale(0.4); transition: opacity 0.4s 0.25s, transform 0.5s 0.25s cubic-bezier(.3,1.6,.5,1); }
+.xmas-gift.is-open .xmas-gift-prize { opacity: 1; transform: scale(1); }
+.xmas-hand { animation: xmas-hand 1.2s ease-in-out infinite; }
+@keyframes xmas-hand { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .xmas-snow i, .xmas-santa, .xmas-hand { animation: none; } .xmas-gift-lid, .xmas-gift-prize { transition: none; } }

@@ -4,6 +4,9 @@
  * Finishing it inside the time limit wins a bill discount of 1% to 5% (fewer turns = more off),
  * never more than the owner's maximum and never more than 5%.
  *
+ * Christmas Eve offer: while the owner has it on, the same game is dealt with festive cards and a win
+ * is "Santa's gift" of 5% to 10% off (owner sets the range). Same one-game-per-order and anti-cheat rules.
+ *
  * Anti-cheat: the shuffled layout stays on the server. The phone only sends "flip card N" and gets
  * that one card back, the server counts turns and time, and only the server writes the discount.
  */
@@ -14,6 +17,8 @@ const { computeTotals, MAX_DISCOUNT_RATE } = require('./pricingService');
 const { emitOrderEvent } = require('../sockets/emitter');
 
 const DISHES = ['samosa', 'dosa', 'paneer', 'jalebi', 'lassi', 'chai', 'thali', 'gulabjamun'];
+const CHRISTMAS_CARDS = ['santa', 'tree', 'gift', 'star', 'bell', 'snowman', 'reindeer', 'cookie'];
+const NORMAL_MAX = 5; // everyday game ceiling
 const PAIRS = 6;
 const CARD_COUNT = PAIRS * 2;
 const TIME_LIMIT_MS = 75 * 1000;
@@ -27,20 +32,46 @@ const TIERS = [
   { maxTurns: 15, rate: 2 },
   { maxTurns: Infinity, rate: 1 },
 ];
+// Christmas offer: Santa's gift for a win, before the owner's 5-10% range is applied.
+const CHRISTMAS_TIERS = [
+  { maxTurns: 8, rate: 10 },
+  { maxTurns: 9, rate: 9 },
+  { maxTurns: 10, rate: 8 },
+  { maxTurns: 12, rate: 7 },
+  { maxTurns: 14, rate: 6 },
+  { maxTurns: Infinity, rate: 5 },
+];
 
-function clampMax(max) {
+function clampMax(max, ceiling = NORMAL_MAX) {
   const n = Math.round(Number(max));
-  if (!Number.isFinite(n)) return MAX_DISCOUNT_RATE;
-  return Math.min(Math.max(n, 1), MAX_DISCOUNT_RATE);
+  if (!Number.isFinite(n)) return ceiling;
+  return Math.min(Math.max(n, 1), ceiling);
 }
 
-function discountFor(turns, maxDiscount) {
+function discountFor(turns, maxDiscount, { theme = 'classic', minDiscount = 0 } = {}) {
+  if (theme === 'christmas') {
+    const max = clampMax(maxDiscount, MAX_DISCOUNT_RATE);
+    const min = Math.min(clampMax(minDiscount || 1, MAX_DISCOUNT_RATE), max);
+    const tier = CHRISTMAS_TIERS.find((t) => turns <= t.maxTurns);
+    return Math.min(Math.max(tier.rate, min), max);
+  }
   const tier = TIERS.find((t) => turns <= t.maxTurns);
   return Math.min(tier.rate, clampMax(maxDiscount));
 }
 
-function newDeck(randomInt = crypto.randomInt) {
-  const pool = [...DISHES];
+/** Is the owner's Christmas offer running right now? (On, and its end time not yet passed.) */
+function christmasOffer(settings, now = Date.now()) {
+  const s = settings || {};
+  const endsAt = s.christmasEndsAt ? new Date(s.christmasEndsAt) : null;
+  const ended = !!endsAt && !Number.isNaN(endsAt.getTime()) && now >= endsAt.getTime();
+  let min = clampMax(s.christmasMinDiscount || 5, MAX_DISCOUNT_RATE);
+  let max = clampMax(s.christmasMaxDiscount || 10, MAX_DISCOUNT_RATE);
+  if (min > max) [min, max] = [max, min];
+  return { active: !!s.christmasEnabled && !ended, minDiscount: min, maxDiscount: max, endsAt: endsAt && !Number.isNaN(endsAt.getTime()) ? endsAt.toISOString() : null };
+}
+
+function newDeck(randomInt = crypto.randomInt, cards = DISHES) {
+  const pool = [...cards];
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = randomInt(i + 1);
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -86,7 +117,7 @@ function applyFlip(state, deck, index, now = Date.now()) {
     return { next: { ...state, open: null, flips, turns, matched: nextMatched }, reveal, outcome: 'match' };
   }
   return {
-    next: { ...state, open: null, flips, turns, matched: nextMatched, status: 'won', discountRate: discountFor(turns, state.maxDiscount), endedAt: new Date(now) },
+    next: { ...state, open: null, flips, turns, matched: nextMatched, status: 'won', discountRate: discountFor(turns, state.maxDiscount, { theme: state.theme, minDiscount: state.minDiscount }), endedAt: new Date(now) },
     reveal,
     outcome: 'won',
   };
@@ -107,6 +138,8 @@ function publicState(session, deck, now = Date.now()) {
     timeLimitMs: TIME_LIMIT_MS,
     endsAt: new Date(deadline(session)).toISOString(),
     serverNow: new Date(now).toISOString(),
+    theme: session.theme === 'christmas' ? 'christmas' : 'classic',
+    minDiscount: session.minDiscount || 0,
     maxDiscount: session.maxDiscount,
     discountRate: session.discountRate || 0,
     applied: !!session.applied,
@@ -115,7 +148,7 @@ function publicState(session, deck, now = Date.now()) {
 
 /** Why an order can or cannot start a game. */
 function eligibility(order, settings) {
-  if (settings.gameEnabled === false) return { eligible: false, reason: 'disabled' };
+  if (settings.gameEnabled === false && !christmasOffer(settings).active) return { eligible: false, reason: 'disabled' };
   if (!order) return { eligible: false, reason: 'not-found' };
   if (order.orderStatus === 'cancelled') return { eligible: false, reason: 'cancelled' };
   if (order.paymentStatus === 'paid' || order.isClosed) return { eligible: false, reason: 'settled' };
@@ -144,7 +177,7 @@ async function expireIfNeeded(session, now = Date.now()) {
  * open, not cancelled and has no discount yet. If staff already generated the bill, the bill
  * totals change the same way an order edit changes them, and any pending UPI attempt is voided.
  */
-async function applyDiscountToOrder(orderId, rate) {
+async function applyDiscountToOrder(orderId, rate, source = 'game') {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const order = await Order.findById(orderId);
     if (!order || order.orderStatus === 'cancelled' || order.paymentStatus === 'paid' || order.isClosed) return false;
@@ -155,9 +188,9 @@ async function applyDiscountToOrder(orderId, rate) {
       { serviceChargeRate: order.serviceChargeRate, roundTotal: settings.roundTotal, discountRate: rate }
     );
     Object.assign(order, totals);
-    order.discountSource = 'game';
+    order.discountSource = source === 'christmas' ? 'christmas' : 'game';
     if (order.invoiceNumber) order.billGeneratedAt = new Date();
-    order.statusHistory.push({ status: order.orderStatus, at: new Date(), byName: 'Customer', note: `Won ${rate}% discount in the game` });
+    order.statusHistory.push({ status: order.orderStatus, at: new Date(), byName: 'Customer', note: source === 'christmas' ? `Santa's Christmas gift: won ${rate}% off in the game` : `Won ${rate}% discount in the game` });
     try {
       await order.save();
     } catch (err) {
@@ -178,9 +211,13 @@ async function getGame(orderId) {
   let session = await loadSession(order._id);
   if (session) session = await expireIfNeeded(session);
   const { eligible, reason } = eligibility(order, settings);
+  const offer = christmasOffer(settings);
   return {
-    enabled: settings.gameEnabled !== false,
-    maxDiscount: clampMax(settings.gameMaxDiscount),
+    enabled: settings.gameEnabled !== false || offer.active,
+    theme: offer.active ? 'christmas' : 'classic',
+    christmas: offer,
+    maxDiscount: offer.active ? offer.maxDiscount : clampMax(settings.gameMaxDiscount),
+    minDiscount: offer.active ? offer.minDiscount : 1,
     timeLimitSec: TIME_LIMIT_MS / 1000,
     eligible: !session && eligible,
     reason: session ? 'played' : reason,
@@ -209,10 +246,14 @@ async function startGame(orderId) {
     throw ApiError.conflict(msg, { reason });
   }
   try {
+    const offer = christmasOffer(settings);
     const session = await GameSession.create({
       order: order._id,
-      deck: newDeck(),
-      maxDiscount: clampMax(settings.gameMaxDiscount),
+      // The offer in force when the game starts is the one that counts, even if it ends mid-game.
+      theme: offer.active ? 'christmas' : 'classic',
+      deck: newDeck(crypto.randomInt, offer.active ? CHRISTMAS_CARDS : DISHES),
+      minDiscount: offer.active ? offer.minDiscount : 0,
+      maxDiscount: offer.active ? offer.maxDiscount : clampMax(settings.gameMaxDiscount),
       startedAt: new Date(),
     });
     return publicState(session, session.deck);
@@ -233,7 +274,7 @@ async function flipCard(orderId, index) {
   if (session.status !== 'playing') return { state: publicState(session, session.deck), reveal: [], outcome: session.status };
 
   const now = Date.now();
-  const current = { status: session.status, matched: session.matched, open: session.open, turns: session.turns, flips: session.flips, startedAt: session.startedAt, maxDiscount: session.maxDiscount };
+  const current = { status: session.status, matched: session.matched, open: session.open, turns: session.turns, flips: session.flips, startedAt: session.startedAt, maxDiscount: session.maxDiscount, minDiscount: session.minDiscount || 0, theme: session.theme || 'classic' };
   const { next, reveal, outcome } = applyFlip(current, session.deck, index, now);
 
   const set = { status: next.status, matched: next.matched, open: next.open, turns: next.turns, flips: next.flips };
@@ -244,7 +285,7 @@ async function flipCard(orderId, index) {
 
   let final = updated;
   if (updated.status === 'won' && updated.discountRate > 0) {
-    const applied = await applyDiscountToOrder(orderId, updated.discountRate);
+    const applied = await applyDiscountToOrder(orderId, updated.discountRate, updated.theme === 'christmas' ? 'christmas' : 'game');
     if (applied) final = await GameSession.findOneAndUpdate({ _id: updated._id }, { $set: { applied: true } }, { new: true }).select('+deck');
   }
   return { state: publicState(final, final.deck), reveal, outcome };
@@ -252,6 +293,9 @@ async function flipCard(orderId, index) {
 
 module.exports = {
   DISHES,
+  CHRISTMAS_CARDS,
+  CHRISTMAS_TIERS,
+  christmasOffer,
   PAIRS,
   CARD_COUNT,
   TIME_LIMIT_MS,

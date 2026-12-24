@@ -9,6 +9,7 @@ const VARIANTS = {
   'danger-ghost': 'text-red-600 hover:bg-red-50',
   gold: 'bg-gold-400 text-brand-950 hover:bg-gold-500 shadow-sm',
   success: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm',
+  xmas: 'bg-[#2e7d32] text-white hover:bg-[#1b5e20] active:bg-[#14501a] shadow-sm',
 };
 
 const SIZES = {

@@ -3,7 +3,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Gamepad2, Save, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Gamepad2, Gift, Save, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { Button, Field, Input, Spinner, Textarea, Toggle } from '../../components/ui';
 import { paymentApi, settingsApi } from '../../services/endpoints';
@@ -20,23 +20,41 @@ const schema = z.object({
   roundTotal: z.boolean(),
   gameEnabled: z.boolean(),
   gameMaxDiscount: z.coerce.number().int().min(1).max(5),
+  christmasEnabled: z.boolean(),
+  christmasMinDiscount: z.coerce.number().int().min(5).max(10),
+  christmasMaxDiscount: z.coerce.number().int().min(5).max(10),
+  christmasEndsAt: z.string().optional(),
   invoiceFooter: z.string().trim().max(200),
   upiId: z.string().trim().max(60).refine((v) => !v || /^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(v), 'Enter a valid UPI ID like krishna@upi'),
-});
+}).refine((v) => v.christmasMinDiscount <= v.christmasMaxDiscount, { path: ['christmasMaxDiscount'], message: 'Highest gift must be at least the lowest gift' });
+
+// Owner picks the end time on their own clock (India); the server stores it as a real moment.
+const pad = (n) => String(n).padStart(2, '0');
+function toLocalInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+// Defaults keep the form saving even against a server that has not been redeployed yet.
+const fromServer = (s) => ({ ...s, christmasEnabled: !!s.christmasEnabled, christmasMinDiscount: s.christmasMinDiscount || 5, christmasMaxDiscount: s.christmasMaxDiscount || 10, christmasEndsAt: toLocalInput(s.christmasEndsAt) });
+const toServer = (v) => ({ ...v, christmasEndsAt: v.christmasEndsAt ? new Date(v.christmasEndsAt).toISOString() : null });
 
 export default function SettingsPage() {
   const [loaded, setLoaded] = useState(false);
   const [gateway, setGateway] = useState(null);
-  const { register, handleSubmit, reset, control, formState } = useForm({ resolver: zodResolver(schema) });
+  const [settingsState, setSettingsState] = useState({});
+  const { register, handleSubmit, reset, control, formState, watch, setValue } = useForm({ resolver: zodResolver(schema) });
 
   useEffect(() => {
-    settingsApi.get().then((s) => { reset(s); setLoaded(true); }).catch((e) => toast.error(errorMessage(e)));
+    settingsApi.get().then((s) => { setSettingsState(s); reset(fromServer(s)); setLoaded(true); }).catch((e) => toast.error(errorMessage(e)));
     paymentApi.gateway().then(setGateway).catch(() => {});
   }, [reset]);
 
   const onSubmit = handleSubmit(async (v) => {
     try {
-      reset(await settingsApi.update(v));
+      const saved = await settingsApi.update(toServer(v));
+      setSettingsState(saved);
+      reset(fromServer(saved));
       toast.success('Settings saved. New bills use these rates.');
     } catch (e) {
       toast.error(errorMessage(e));
@@ -77,6 +95,38 @@ export default function SettingsPage() {
                 {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}%</option>)}
               </select>
             </Field>
+          </div>
+          <div className="card space-y-4 p-5" data-testid="xmas-settings">
+            <h2 className="flex items-center gap-2 font-bold"><Gift className="h-5 w-5 text-[#c62828]" /> Christmas Eve offer <span aria-hidden="true">🎅</span></h2>
+            <p className="text-sm text-brand-900/60">While this is on, customers see a "Christmas Eve offer" tag on the menu and the game becomes Santa's game with Christmas cards. Winning it gives Santa's gift of 5% to 10% off that order's bill (fewer turns = bigger gift). Same rules as the normal game: one game per order, only before the bill is paid, and the server checks every move.</p>
+            <Controller name="christmasEnabled" control={control} render={({ field }) => <label className="flex items-center gap-2.5 text-sm font-semibold"><Toggle checked={field.value} onChange={field.onChange} label="Christmas Eve offer" /> Christmas offer is on</label>} />
+            {settingsState.christmasEnabled && (
+              <p className={`rounded-xl px-3 py-2 text-xs font-semibold ${settingsState.christmasActive ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900'}`} data-testid="xmas-status">
+                {settingsState.christmasActive ? 'Live now: customers can win Santa\'s gift.' : 'Saved as on, but the end time has passed, so customers do not see it. Clear or change the end time.'}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Lowest gift" error={e.christmasMinDiscount?.message} hint="Any win gets at least this.">
+                <select className="input" {...register('christmasMinDiscount')} data-testid="xmas-min">
+                  {[5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
+                </select>
+              </Field>
+              <Field label="Highest gift" error={e.christmasMaxDiscount?.message} hint="The best players get this.">
+                <select className="input" {...register('christmasMaxDiscount')} data-testid="xmas-max">
+                  {[5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
+                </select>
+              </Field>
+            </div>
+            <Field label="Switch off automatically at (optional)" hint="Leave empty to keep it on until you turn it off here.">
+              <div className="space-y-2">
+                <Input type="datetime-local" {...register('christmasEndsAt')} data-testid="xmas-ends" />
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setValue('christmasEndsAt', `${new Date().getFullYear()}-12-25T23:59`, { shouldDirty: true })}>25 Dec night</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setValue('christmasEndsAt', '', { shouldDirty: true })}>No end time</Button>
+                </div>
+              </div>
+            </Field>
+            {watch('christmasEnabled') && !settingsState.christmasEnabled && <p className="text-xs text-brand-900/60">Press Save changes to start the offer.</p>}
           </div>
           <div className="card space-y-4 p-5">
             <h2 className="font-bold">Payments</h2>
