@@ -55,7 +55,8 @@ export default function SettingsPage() {
       const saved = await settingsApi.update(toServer(v));
       setSettingsState(saved);
       reset(fromServer(saved));
-      toast.success('Settings saved. New bills use these rates.');
+      if (saved.christmasEnabled === undefined && v.christmasEnabled) toast.error('Saved, but the server is still the old version, so the Christmas offer was not kept. Do a Manual Deploy on Render, then save again.', { duration: 8000 });
+      else toast.success('Settings saved. New bills use these rates.');
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -100,6 +101,11 @@ export default function SettingsPage() {
             <h2 className="flex items-center gap-2 font-bold"><Gift className="h-5 w-5 text-[#c62828]" /> Christmas Eve offer <span aria-hidden="true">🎅</span></h2>
             <p className="text-sm text-brand-900/60">While this is on, customers see a "Christmas Eve offer" tag on the menu and the game becomes Santa's game with Christmas cards. Winning it gives Santa's gift of 5% to 10% off that order's bill (fewer turns = bigger gift). Same rules as the normal game: one game per order, only before the bill is paid, and the server checks every move.</p>
             <Controller name="christmasEnabled" control={control} render={({ field }) => <label className="flex items-center gap-2.5 text-sm font-semibold"><Toggle checked={field.value} onChange={field.onChange} label="Christmas Eve offer" /> Christmas offer is on</label>} />
+            {settingsState.christmasEnabled === undefined && (
+              <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-800" data-testid="xmas-old-server">
+                The server has not been updated yet, so this offer cannot be saved or shown to customers. Open Render, press Manual Deploy (Deploy latest commit), wait until it says Live, then reload this page.
+              </p>
+            )}
             {settingsState.christmasEnabled && (
               <p className={`rounded-xl px-3 py-2 text-xs font-semibold ${settingsState.christmasActive ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900'}`} data-testid="xmas-status">
                 {settingsState.christmasActive ? 'Live now: customers can win Santa\'s gift.' : 'Saved as on, but the end time has passed, so customers do not see it. Clear or change the end time.'}

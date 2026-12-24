@@ -12,8 +12,8 @@ function guessFromExample(ex, restaurantName = '') {
   if (!e) return '';
   if ((restaurantName && e.includes(restaurantName.toLowerCase().split(' ')[0])) || /hotel|restaurant|dhaba|cafe|krishna/.test(e)) return 'restaurant';
   if (/^\d\s*\/\s*5$|star/.test(e)) return 'rating';
-  if (/^https?:/.test(e)) return 'link';
-  if (/^(rs\.?|₹)|^\d+(\.\d+)?$/.test(e)) return 'total';
+  if (/^https?:|link|url/.test(e)) return 'link';
+  if (/^(rs\.?|₹)|^\d+(\.\d+)?$|total|amount/.test(e)) return 'total';
   if (/^inv|bill/.test(e)) return 'bill';
   if (/table/.test(e)) return 'table';
   return '';
@@ -328,7 +328,11 @@ export default function WhatsAppSettings() {
     // Keep the owner's choices if the count already matches; otherwise start from a sensible order.
     const keep = (form.bodyParams || []).length === t.bodyVars.length ? form.bodyParams : [];
     const byName = (v) => wa_guess(v);
-    const bodyParams = t.bodyVars.map((v, i) => keep[i] || guessFromExample(t.bodyExamples?.[i]) || (t.named && byName(v)) || guess[i] || 'name');
+    // "Rs. {{2}}" / "₹{{2}}" in the text already shows the currency, so that slot gets the number only.
+    const afterRs = (v) => new RegExp(`(rs\\.?|inr|₹)\\s*\\{\\{\\s*${v}\\s*\\}\\}`, 'i').test(t.bodyText || '');
+    const bodyParams = t.bodyVars
+      .map((v, i) => keep[i] || guessFromExample(t.bodyExamples?.[i]) || (t.named && byName(v)) || guess[i] || 'name')
+      .map((k, i) => (k === 'total' && afterRs(t.bodyVars[i]) ? 'amount' : k));
     setForm((f) => ({
       ...f,
       bodyParams,
@@ -396,7 +400,7 @@ export default function WhatsAppSettings() {
           </Field>
 
           <div className="grid grid-cols-[1fr_8rem] gap-3">
-            <Field label="Approved template name"><Input value={form.templateName} onChange={(e) => set('templateName', e.target.value.trim().toLowerCase())} placeholder="restaurant_bill" data-testid="wa-template" /></Field>
+            <Field label="Approved template name"><Input value={form.templateName} onChange={(e) => set('templateName', e.target.value.trim().toLowerCase())} placeholder="krishnaa_bill" data-testid="wa-template" /></Field>
             <Field label="Language code"><Input value={form.templateLang} onChange={(e) => set('templateLang', e.target.value.trim())} placeholder="en" data-testid="wa-lang" /></Field>
           </div>
 

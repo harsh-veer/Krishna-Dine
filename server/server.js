@@ -9,6 +9,7 @@ async function start() {
   assertEnv();
   await connectDB();
   require('./seed/hindi').backfillHindi().catch((e) => console.warn('Hindi name backfill skipped:', e.message));
+  require('./seed/billTemplate').switchBillTemplate().catch((e) => console.warn('WhatsApp bill template switch skipped:', e.message));
   const app = createApp();
   const server = http.createServer(app);
   const io = initSocket(server);

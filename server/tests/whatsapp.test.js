@@ -53,7 +53,7 @@ test('cloud mode stays off until token and number id are set', () => {
 
 test('cloud sender posts an approved-template message to the Graph API', async () => {
   const keep = { ...process.env };
-  Object.assign(process.env, { WHATSAPP_MODE: 'cloud', WHATSAPP_TOKEN: 'secret', WHATSAPP_PHONE_NUMBER_ID: '555', WHATSAPP_TEMPLATE: 'restaurant_bill' });
+  Object.assign(process.env, { WHATSAPP_MODE: 'cloud', WHATSAPP_TOKEN: 'secret', WHATSAPP_PHONE_NUMBER_ID: '555', WHATSAPP_TEMPLATE: 'krishnaa_bill' });
   let call;
   const fake = async (url, opts) => { call = { url, opts }; return { ok: true, json: async () => ({ messages: [{ id: 'wamid.1' }] }) }; };
   const r = await wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'https://x.test/bill/abc' }, fake);
@@ -62,8 +62,8 @@ test('cloud sender posts an approved-template message to the Graph API', async (
   assert.equal(call.opts.headers.Authorization, 'Bearer secret');
   const body = JSON.parse(call.opts.body);
   assert.equal(body.to, '919876543210');
-  assert.equal(body.template.name, 'restaurant_bill');
-  assert.deepEqual(body.template.components[0].parameters.map((p) => p.text), ['Ravi', 'Krishna Hotel and Restaurant', 'INV/2026-27/00007', '₹520.00', 'https://x.test/bill/abc']);
+  assert.equal(body.template.name, 'krishnaa_bill');
+  assert.deepEqual(body.template.components[0].parameters.map((p) => p.text), ['INV/2026-27/00007', '520.00', 'https://x.test/bill/abc']);
 
   const failing = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'Invalid OAuth access token' } }) });
   await assert.rejects(wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l' }, failing), /Invalid OAuth/);
@@ -76,7 +76,7 @@ test('config: secrets from env win, template details from saved settings', () =>
   assert.equal(wa.decryptSecret(tok), 'EAAG-saved-token');
   assert.equal(wa.decryptSecret('v1:bad:bad:bad'), '');
   const db = { mode: 'cloud', accessToken: tok, phoneNumberId: '111', templateName: 'kh_bill', templateLang: 'en_US', bodyParams: ['name', 'total'], updatedAt: new Date() };
-  let c = wa.buildConfig(db, { WHATSAPP_TEMPLATE: 'restaurant_bill' });
+  let c = wa.buildConfig(db, { WHATSAPP_TEMPLATE: 'krishnaa_bill' });
   assert.equal(c.enabled, true);
   assert.equal(c.token, 'EAAG-saved-token');
   assert.equal(c.tokenSource, 'settings');
@@ -207,7 +207,7 @@ test('check setup also checks the thank-you and apology templates', async () => 
 
 test('bill send: Call button never gets a parameter, website {{1}} button gets one at its real index', async () => {
   wa.clearTemplateCache();
-  const tpl = { name: 'restaurant_bill', language: 'en', status: 'APPROVED', components: [
+  const tpl = { name: 'krishnaa_bill', language: 'en', status: 'APPROVED', components: [
     { type: 'BODY', text: 'Bill {{1}}' },
     { type: 'BUTTONS', buttons: [
       { type: 'PHONE_NUMBER', text: 'Reserve Table', phone_number: '+919876500000' },
@@ -221,7 +221,7 @@ test('bill send: Call button never gets a parameter, website {{1}} button gets o
     return { ok: true, json: async () => ({ messages: [{ id: 'wamid.b' }] }) };
   };
   // Saved settings wrongly point at index 1 (the Call button) like the owner's error.
-  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '1', wabaId: '2', templateName: 'restaurant_bill', templateLang: 'en', bodyParams: ['bill'], urlButtons: [{ index: 1, source: 'fixed', fixed: '?x=1' }, { index: 0, source: 'billToken' }], updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
+  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '1', wabaId: '2', templateName: 'krishnaa_bill', templateLang: 'en', bodyParams: ['bill'], urlButtons: [{ index: 1, source: 'fixed', fixed: '?x=1' }, { index: 0, source: 'billToken' }], updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
   await wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l', buttonText: 'TOK' }, fake, c);
   const btns = posts[0].template.components.filter((x) => x.type === 'button');
   assert.deepEqual(btns, [{ type: 'button', sub_type: 'url', index: '1', parameters: [{ type: 'text', text: '?x=1' }] }], 'only the Book Now button (index 1 here), never the Call button');
@@ -236,7 +236,7 @@ test('bill send: Call button never gets a parameter, website {{1}} button gets o
     if (bad) return { ok: false, status: 400, json: async () => ({ error: { code: 132018, message: "(#132018) There's an issue with the parameters in your template", error_data: { details: 'buttons: Button at index 1 is of type Call and does not support parameters' } } }) };
     return { ok: true, json: async () => ({ messages: [{ id: 'wamid.ok' }] }) };
   };
-  const c2 = wa.buildConfig({ mode: 'cloud', phoneNumberId: '1', templateName: 'restaurant_bill', templateLang: 'en', bodyParams: ['bill'], urlButtons: [{ index: 0, source: 'fixed', fixed: '?from=whatsapp' }, { index: 1, source: 'billToken' }], updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
+  const c2 = wa.buildConfig({ mode: 'cloud', phoneNumberId: '1', templateName: 'krishnaa_bill', templateLang: 'en', bodyParams: ['bill'], urlButtons: [{ index: 0, source: 'fixed', fixed: '?from=whatsapp' }, { index: 1, source: 'billToken' }], updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
   const r = await wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l', buttonText: 'TOK' }, meta, c2);
   assert.equal(r.messageId, 'wamid.ok');
   assert.equal(sent.length, 2);
@@ -292,7 +292,7 @@ test('bill send without the template: fixes both Meta button errors (#132018 Cal
     if (!btns.some((x) => x.index === '0')) return { ok: false, status: 400, json: async () => ({ error: { code: 131008, message: '(#131008) Required parameter is missing', error_data: { details: 'buttons: Button at index 0 of type Url requires a parameter' } } }) };
     return { ok: true, json: async () => ({ messages: [{ id: 'wamid.ok' }] }) };
   };
-  const base = { mode: 'cloud', phoneNumberId: '1', templateName: 'restaurant_bill', templateLang: 'en', bodyParams: ['bill'], updatedAt: new Date() };
+  const base = { mode: 'cloud', phoneNumberId: '1', templateName: 'krishnaa_bill', templateLang: 'en', bodyParams: ['bill'], updatedAt: new Date() };
   const send = (cfg, sent) => wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'l', buttonText: 'TOK' }, meta(sent), wa.buildConfig(cfg, { WHATSAPP_TOKEN: 't' }));
 
   // Saved value on the wrong button (index 1): it is moved to the website button.
@@ -316,4 +316,33 @@ test('bill send without the template: fixes both Meta button errors (#132018 Cal
   sent = [];
   await send({ ...base, urlButtons: [{ index: 0, source: 'fixed', fixed: '?from=whatsapp' }] }, sent);
   assert.equal(sent.length, 1);
+});
+
+test('krishnaa_bill is the default: bill no., Rs. amount (number only), link; old restaurant_bill env ignored', async (t) => {
+  const c = wa.buildConfig({ mode: 'cloud', phoneNumberId: '9' }, { WHATSAPP_TOKEN: 't', WHATSAPP_TEMPLATE: 'restaurant_bill' });
+  assert.equal(c.template, 'krishnaa_bill');
+  assert.equal(c.lang, 'en');
+  assert.deepEqual(c.bodyParams, ['bill', 'amount', 'link']);
+  const v = wa.templateValues({ restaurant, order, link: 'https://x.test/bill/abc' });
+  assert.equal(v.amount, '520.00');
+  assert.equal(v.total, '₹520.00');
+  // Live send reads the template: website button {{1}} gets ?from=whatsapp, Call button nothing.
+  wa.clearTemplateCache();
+  const tpl = { name: 'krishnaa_bill', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [
+    { type: 'BODY', text: 'Hello sir, thank you for dining at *Krishna Hotel & Restaurant*. 🙏\nYour bill no. {{1}} is Rs. {{2}}.\nView or download your bill here: {{3}}\nWe hope to see you again', example: { body_text: [['Bill  No', 'Bill Total', 'Bill Link']] } },
+    { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Rooms & Events', url: 'https://krishnaahotel.in/{{1}}', example: ['https://krishnaahotel.in/'] }, { type: 'PHONE_NUMBER', text: 'Call Now', phone_number: '+919999999999' }] },
+  ] };
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, o) => {
+    if (!o || o.method !== 'POST') return { ok: true, json: async () => ({ data: [tpl] }) };
+    sent.push(JSON.parse(o.body));
+    return { ok: true, json: async () => ({ messages: [{ id: 'wamid.N' }] }) };
+  });
+  // Even if "Bill total (₹)" was picked for {{2}}, the customer must not see "Rs. ₹520.00".
+  const cfg = wa.buildConfig({ mode: 'cloud', phoneNumberId: '9', wabaId: '8', templateName: 'krishnaa_bill', templateLang: 'en', bodyParams: ['bill', 'total', 'link'], updatedAt: new Date() }, { WHATSAPP_TOKEN: 't' });
+  await wa.sendViaCloud({ phone91: '919876543210', restaurant, order, link: 'https://x.test/bill/abc', buttonText: 'abc' }, globalThis.fetch, cfg);
+  const body = sent[0];
+  assert.equal(body.template.name, 'krishnaa_bill');
+  assert.deepEqual(body.template.components[0].parameters.map((p) => p.text), ['INV/2026-27/00007', '520.00', 'https://x.test/bill/abc']);
+  assert.deepEqual(body.template.components.slice(1), [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '?from=whatsapp' }] }]);
 });

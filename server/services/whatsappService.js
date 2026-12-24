@@ -88,7 +88,10 @@ function waLink(phone91, text) {
 /* ---------------- Cloud API configuration ---------------- */
 
 const DEFAULT_API_VERSION = 'v23.0';
-const DEFAULT_BODY_PARAMS = ['name', 'restaurant', 'bill', 'total', 'link'];
+/** The bill template the restaurant uses now (krishnaa_bill: bill no. {{1}}, Rs. {{2}}, link {{3}}). */
+const DEFAULT_TEMPLATE = 'krishnaa_bill';
+const OLD_TEMPLATES = ['restaurant_bill'];
+const DEFAULT_BODY_PARAMS = ['bill', 'amount', 'link'];
 
 /** Values a template variable can be filled with. Keys are stored in settings; labels are shown to the owner. */
 const VALUE_LABELS = {
@@ -96,6 +99,7 @@ const VALUE_LABELS = {
   restaurant: 'Restaurant name',
   bill: 'Bill number',
   total: 'Bill total (₹)',
+  amount: 'Bill amount, number only (for "Rs. {{2}}")',
   link: 'Bill link',
   table: 'Table number',
   date: 'Bill date and time',
@@ -118,6 +122,7 @@ function templateValues({ restaurant, order, link, extra = {} }) {
     restaurant: restaurant.name || '',
     bill: order.invoiceNumber || order.orderNumber || '',
     total: money(order.totalAmount),
+    amount: money(order.totalAmount).replace(/^₹/, ''),
     link: link || '',
     table: order.tableNumber ? `Table ${order.tableNumber}` : '',
     date: istDateTime(order.billGeneratedAt || order.createdAt),
@@ -173,13 +178,15 @@ function buildConfig(db = {}, e = process.env) {
   const envToken = String(e.WHATSAPP_TOKEN || '').trim();
   const dbToken = decryptSecret(w.accessToken);
   const saved = !!w.updatedAt;
+  // The old restaurant_bill template was replaced by krishnaa_bill: ignore it if still in the environment.
+  const envTemplate = OLD_TEMPLATES.includes(String(e.WHATSAPP_TEMPLATE || '').trim()) ? '' : String(e.WHATSAPP_TEMPLATE || '').trim();
   const c = {
     mode: String(e.WHATSAPP_MODE || '').toLowerCase() === 'cloud' || w.mode === 'cloud' ? 'cloud' : 'link',
     token: envToken || dbToken,
     tokenSource: envToken ? 'env' : dbToken ? 'settings' : w.accessToken ? 'unreadable' : '',
     phoneNumberId: String(e.WHATSAPP_PHONE_NUMBER_ID || w.phoneNumberId || '').trim(),
     wabaId: String(e.WHATSAPP_WABA_ID || w.wabaId || '').trim(),
-    template: (saved && w.templateName) || e.WHATSAPP_TEMPLATE || w.templateName || 'restaurant_bill',
+    template: (saved && w.templateName) || envTemplate || w.templateName || DEFAULT_TEMPLATE,
     lang: (saved && w.templateLang) || e.WHATSAPP_TEMPLATE_LANG || w.templateLang || 'en',
     apiVersion: e.WHATSAPP_API_VERSION || DEFAULT_API_VERSION,
     bodyParams: Array.isArray(w.bodyParams) && w.bodyParams.length ? [...w.bodyParams] : [...DEFAULT_BODY_PARAMS],
@@ -386,7 +393,7 @@ async function sendViaCloud({ phone91, restaurant, order, link, buttonText }, fe
   // website buttons whose URL ends in {{1}} get a value, at their real position. Call and
   // static buttons never get parameters.
   const tpl = await fetchTemplate(c, c.template, c.lang, fetchImpl).catch(() => null);
-  let tc = { ...c, urlButtons: resolveUrlButtons(c.urlButtons, tpl) };
+  let tc = { ...c, bodyParams: currencySafeParams(c.bodyParams, tpl), urlButtons: resolveUrlButtons(c.urlButtons, tpl) };
   const post = (cfg) => graph(c, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body: buildTemplatePayload(cfg, { phone91, values, buttonText }), fetchImpl });
   // If the template could not be read, Meta's answer tells us the real button layout. Fix and retry (max 3 tries):
   //  #132018 "Button at index 1 is of type Call and does not support parameters" -> drop that button's value
@@ -405,6 +412,19 @@ async function sendViaCloud({ phone91, restaurant, order, link, buttonText }, fe
     }
   }
   return { messageId: data.messages && data.messages[0] && data.messages[0].id };
+}
+
+/**
+ * A template that already writes "Rs. {{2}}" or "₹{{2}}" must get the number only, otherwise the
+ * customer sees "Rs. ₹540.00". Swaps "total" for "amount" in such slots.
+ */
+function currencySafeParams(params = [], tpl) {
+  if (!tpl || !tpl.bodyText || tpl.named) return params;
+  return params.map((k, i) => {
+    if (k !== 'total') return k;
+    const v = tpl.bodyVars[i];
+    return new RegExp(`(rs\\.?|inr|₹)\\s*\\{\\{\\s*${v}\\s*\\}\\}`, 'i').test(tpl.bodyText) ? 'amount' : k;
+  });
 }
 
 /** Works out new button settings from Meta's refusal, or null if the error is not about buttons. */
@@ -591,6 +611,6 @@ function checkReplyTemplate(list, t, label) {
 
 module.exports = {
   normalizeIndianMobile, newShareToken, isShareToken, billUrl, buildBillMessage, waLink,
-  VALUE_KEYS, VALUE_LABELS, DEFAULT_BODY_PARAMS, templateValues, cleanParam, encryptSecret, decryptSecret,
+  VALUE_KEYS, VALUE_LABELS, DEFAULT_BODY_PARAMS, DEFAULT_TEMPLATE, OLD_TEMPLATES, currencySafeParams, templateValues, cleanParam, encryptSecret, decryptSecret,
   buildConfig, normalizeUrlButtons, replyTemplate, ownerAlertConfig, ownerAlertText, sendOwnerAlert, istDateTime, DEFAULT_OWNER_ALERT_PARAMS, replyKindFor, sendRatingReply, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, fetchTemplate, clearTemplateCache: () => TEMPLATE_CACHE.clear(), resolveUrlButtons, analyseTemplate, checkSetup,
 };

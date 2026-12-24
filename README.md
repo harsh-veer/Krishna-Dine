@@ -400,9 +400,9 @@ Setup (owner account, **Settings > WhatsApp bill**):
 5. **Send test** to your own number.
 6. Optional **Send automatically after payment**: once cash/UPI is recorded, the bill goes to the number the customer typed in the cart (or that staff saved on the order). It never sends the same bill twice automatically; staff can still resend by hand.
 
-Suggested template (category Utility, language English `en`), body:
-`Namaste {{1}}, thank you for dining at Krishna Hotel and Restaurant. Your bill {{2}} for {{3}} is ready. Tap below to view or download it.`
-with a URL button "View bill" -> `https://<your site>/bill/{{1}}`. Slots: Customer name, Bill number, Bill total; Link button: Button opens the bill.
+Bill template in use: `krishnaa_bill` (category Utility, language English `en`, no header), body:
+`Hello sir, thank you for dining at *Krishna Hotel & Restaurant*. 🙏 Your bill no. {{1}} is Rs. {{2}}. View or download your bill here: {{3}} We hope to see you again`
+Slots: {{1}} Bill number, {{2}} Bill amount (number only, since the text already says "Rs."), {{3}} Bill link. Buttons: "Rooms & Events" website `https://krishnaahotel.in/{{1}}` (gets `?from=whatsapp`) and a "Call Now" phone button (gets nothing). A server still set to the old `restaurant_bill` template switches itself to `krishnaa_bill` on start; owner alert, thank-you / sorry and auto-send stay as saved.
 
 If a send fails (expired token, template mismatch, number not on WhatsApp) the order page says why in plain words and offers the normal WhatsApp link instead. Server changes need a Render redeploy; client changes a Vercel rebuild.
 

@@ -34,7 +34,7 @@ const settingsSchema = new mongoose.Schema(
       wabaId: { type: String, trim: true, default: '' },
       accessToken: { type: String, default: '', select: false }, // encrypted, never sent to the browser
       tokenHint: { type: String, default: '' }, // last 4 characters, to recognise it
-      templateName: { type: String, trim: true, default: 'restaurant_bill' },
+      templateName: { type: String, trim: true, default: 'krishnaa_bill' },
       templateLang: { type: String, trim: true, default: 'en' },
       bodyParams: { type: [String], default: undefined },
       paramNames: { type: [String], default: undefined },
