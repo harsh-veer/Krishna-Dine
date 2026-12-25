@@ -5,7 +5,7 @@ import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import { FullPageSpinner } from './components/ui';
-import MenuPage from './pages/customer/MenuPage';
+import MenuPage, { ViewMenuPage } from './pages/customer/MenuPage';
 import WaiterOrdersPage from './pages/waiter/WaiterOrdersPage';
 import WaiterOrderPage from './pages/waiter/WaiterOrderPage';
 import WaiterEditor from './pages/waiter/WaiterEditor';
@@ -45,6 +45,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/menu" element={<TablePickerPage />} />
+            <Route path="/view-menu" element={<ViewMenuPage />} />
             <Route path="/menu/:token" element={<MenuPage />} />
             <Route path="/order/:orderId" element={<OrderStatusPage />} />
             <Route path="/bill/:token" element={<PublicBillPage />} />

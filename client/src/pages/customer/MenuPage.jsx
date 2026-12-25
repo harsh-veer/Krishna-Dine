@@ -44,6 +44,18 @@ export default function MenuPage() {
   );
 }
 
+/**
+ * View-only menu (for links such as a WhatsApp "View Menu" button): the same dishes, photos and
+ * prices as the table menu, but no ADD buttons, cart or ordering, and no table needed.
+ */
+export function ViewMenuPage() {
+  return (
+    <CartProvider tableToken="view-only">
+      <TableMenu table={null} tableToken={null} viewOnly />
+    </CartProvider>
+  );
+}
+
 function Finding() {
   const { t } = useI18n();
   return <FullPageSpinner label={t('menu.finding')} />;
@@ -67,7 +79,7 @@ function InvalidTable({ error }) {
   );
 }
 
-function TableMenu({ table, tableToken }) {
+function TableMenu({ table, tableToken, viewOnly = false }) {
   const { t, pick, lang } = useI18n();
   const navigate = useNavigate();
   const cart = useCart();
@@ -80,7 +92,7 @@ function TableMenu({ table, tableToken }) {
   const search = useDebounce(query.trim().toLowerCase(), 150);
   const sectionRefs = useRef({});
   const chipRefs = useRef({});
-  const recent = myOrders.forTable(tableToken);
+  const recent = viewOnly ? [] : myOrders.forTable(tableToken);
   const { syncWithMenu } = cart;
 
   const loadMenu = useCallback(async () => {
@@ -159,6 +171,11 @@ function TableMenu({ table, tableToken }) {
     <div className="mx-auto min-h-screen max-w-lg bg-poster pb-32">
       <MenuHero table={table} lastOrderId={recent[0]?.id} />
       <ChristmasBanner offer={settings?.christmasOffer} />
+      {viewOnly && (
+        <p className="mx-4 mt-3 rounded-2xl bg-white/80 px-4 py-2.5 text-center font-jost text-xs font-medium text-[#4A3026]/75 ring-1 ring-[#EBD5C3]" data-testid="view-only-note">
+          {t('menu.viewOnly')}
+        </p>
+      )}
       <header className="sticky top-0 z-30 mt-3 border-b border-[#EBD5C3] bg-[#F8ECE0]/95 backdrop-blur">
         <div className="px-4 pb-2">
           <label className="relative block">
@@ -229,7 +246,7 @@ function TableMenu({ table, tableToken }) {
             <div className="space-y-3">
               {s.items.map((item) => (
                 <Reveal key={item.id}>
-                  <MenuItemCard item={item} />
+                  <MenuItemCard item={item} viewOnly={viewOnly} />
                 </Reveal>
               ))}
             </div>
@@ -243,7 +260,7 @@ function TableMenu({ table, tableToken }) {
         )}
       </main>
 
-      {cart.count > 0 && (
+      {!viewOnly && cart.count > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
@@ -265,7 +282,7 @@ function TableMenu({ table, tableToken }) {
         </div>
       )}
 
-      <CartSheet open={cartOpen} onClose={() => setCartOpen(false)} table={table} tableToken={tableToken} settings={settings} onPlaced={onPlaced} />
+      {!viewOnly && <CartSheet open={cartOpen} onClose={() => setCartOpen(false)} table={table} tableToken={tableToken} settings={settings} onPlaced={onPlaced} />}
     </div>
   );
 }

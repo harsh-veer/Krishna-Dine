@@ -22,7 +22,8 @@ export function QtyStepper({ value, onChange, size = 'md', disabled }) {
   );
 }
 
-export default function MenuItemCard({ item }) {
+/** viewOnly: the dish is shown without ADD / quantity buttons (view-only menu link). */
+export default function MenuItemCard({ item, viewOnly = false }) {
   const cart = useCart();
   const { t, pick } = useI18n();
   const [picking, setPicking] = useState(false);
@@ -53,7 +54,7 @@ export default function MenuItemCard({ item }) {
       </div>
       <div className="relative flex w-[7.25rem] shrink-0 flex-col items-center">
         <FoodImage src={item.image} name={item.name} category={item.categoryName} className="h-[6.75rem] w-full rounded-2xl" />
-        <div className="relative z-10 -mt-5">
+        {!viewOnly && <div className="relative z-10 -mt-5">
           {soldOut ? (
             <span className="inline-flex h-10 items-center rounded-xl border border-cream-300 bg-white px-4 text-xs font-bold text-brand-900/50">{t('common.unavailable')}</span>
           ) : qty > 0 && !custom ? (
@@ -69,7 +70,7 @@ export default function MenuItemCard({ item }) {
               {custom && qty > 0 && <span className="absolute -right-2 -top-2 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-brand-900 px-1 text-[11px] text-cream-50">{qty}</span>}
             </button>
           )}
-        </div>
+        </div>}
       </div>
       {/* Rendered at the page root: inside the card, the card's animation transform trapped the
           sheet, so the next dish's ADD button floated on top of it. */}

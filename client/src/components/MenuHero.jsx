@@ -35,7 +35,7 @@ export default function MenuHero({ table, lastOrderId }) {
         </div>
         <p className={`poster-rise mt-2 text-center text-[1.45rem] leading-tight text-[#C4875A] ${script}`} style={{ animationDelay: '180ms' }}>{t('poster.script')}</p>
         <span className="poster-rise mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#7A4A32] uppercase px-4 py-1.5 font-jost text-xs font-semibold tracking-[0.2em] text-[#FFF8F2]" style={{ animationDelay: '270ms' }} data-testid="table-number">
-          <Leaf className="h-3.5 w-3.5 text-[#E3B994]" /> {t('common.table', { n: table.tableNumber })}
+          <Leaf className="h-3.5 w-3.5 text-[#E3B994]" /> {table ? t('common.table', { n: table.tableNumber }) : t('menu.ourMenu')}
         </span>
       </div>
       <div className="mx-auto flex max-w-xs items-center gap-2 text-[#C99B78]" aria-hidden="true">
