@@ -31,6 +31,7 @@ const StaffPage = lazy(() => import('./pages/admin/StaffPage'));
 const ReportsPage = lazy(() => import('./pages/admin/ReportsPage'));
 const RatingsPage = lazy(() => import('./pages/admin/RatingsPage'));
 const SettingsPage = lazy(() => import('./pages/admin/SettingsPage'));
+const OffersPage = lazy(() => import('./pages/admin/OffersPage'));
 
 function OwnerOnly({ children }) {
   const { user } = useAuth();
@@ -77,6 +78,7 @@ export default function App() {
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="ratings" element={<RatingsPage />} />
                 <Route path="staff" element={<OwnerOnly><StaffPage /></OwnerOnly>} />
+                <Route path="offers" element={<OwnerOnly><OffersPage /></OwnerOnly>} />
                 <Route path="settings" element={<SettingsPage />} />
               </Route>
             </Route>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, ChefHat, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, QrCode, ReceiptText, Settings, Star, UtensilsCrossed, Users, X } from 'lucide-react';
+import { BarChart3, ChefHat, KeyRound, LayoutDashboard, LogOut, Megaphone, Menu as MenuIcon, QrCode, ReceiptText, Settings, Star, UtensilsCrossed, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
 import StaffRatings from '../components/StaffRatings';
@@ -13,6 +13,7 @@ const NAV = [
   { to: '/admin/menu', label: 'Menu', icon: UtensilsCrossed },
   { to: '/admin/tables', label: 'Tables & QR', icon: QrCode },
   { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/admin/offers', label: 'Offers', icon: Megaphone, ownerOnly: true },
   { to: '/admin/staff', label: 'Staff', icon: Users, ownerOnly: true },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
 ];

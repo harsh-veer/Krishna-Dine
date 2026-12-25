@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Clock, IndianRupee, ReceiptText, Star, Timer, Wallet } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Megaphone, Clock, IndianRupee, ReceiptText, Star, Timer, Wallet } from 'lucide-react';
 import { PageHeader } from '../../layouts/AdminLayout';
 import StatCard from '../../components/StatCard';
 import StatusBadge, { PaymentBadge } from '../../components/StatusBadge';
@@ -8,11 +8,13 @@ import { RevenueAreaChart, RevenueBarChart } from '../../components/charts/Chart
 import { Spinner, EmptyState } from '../../components/ui';
 import { reportApi } from '../../services/endpoints';
 import { useStaffOrders } from '../../hooks/useStaffOrders';
+import { useAuth } from '../../context/AuthContext';
 import { formatDate, formatINR, formatTime, todayKey } from '../../utils/format';
 
 const dayLabel = (key) => new Date(`${key}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
 
 export default function DashboardPage() {
+  const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const load = useCallback(() => reportApi.dashboard().then(setStats).catch(() => {}), []);
   const { orders } = useStaffOrders({ params: { date: todayKey(), limit: 8 }, onEvent: () => load() });
@@ -26,7 +28,17 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" description={`Today, ${formatDate(new Date())}. Updates live as orders come in.`} />
+      <PageHeader
+        title="Dashboard"
+        description={`Today, ${formatDate(new Date())}. Updates live as orders come in.`}
+        actions={
+          user?.isOwner && (
+            <Link to="/admin/offers" data-testid="dashboard-offers" className="inline-flex h-11 items-center gap-2 rounded-xl bg-gold-400 px-4 text-sm font-bold text-brand-950 shadow-sm hover:bg-gold-500">
+              <Megaphone className="h-4 w-4" /> Send offers
+            </Link>
+          )
+        }
+      />
       {!stats ? (
         <Spinner />
       ) : (
