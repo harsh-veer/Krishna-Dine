@@ -312,20 +312,21 @@ test('christmas offer: on/off, end time and range', () => {
 
 test('christmas gift is 1-10% for a win and never outside the owner range', () => {
   const x = (turns, max = 10, min = 1) => game.discountFor(turns, max, { theme: 'christmas', minDiscount: min });
-  assert.equal(x(6), 10);
-  assert.equal(x(8), 10);
-  assert.equal(x(9), 9);
-  assert.equal(x(10), 8);
-  assert.equal(x(11), 7);
-  assert.equal(x(12), 6);
-  assert.equal(x(13), 5);
-  assert.equal(x(14), 4);
-  assert.equal(x(15), 3);
-  assert.equal(x(16), 2);
-  assert.equal(x(40), 1);
-  assert.equal(x(40, 10, 5), 5);
+  assert.equal(x(6), 10); // perfect game only
+  assert.equal(x(7), 8);
+  assert.equal(x(8), 6);
+  assert.equal(x(9), 5);
+  assert.equal(x(10), 4);
+  assert.equal(x(11), 3);
+  assert.equal(x(12), 3);
+  assert.equal(x(13), 2);
+  assert.equal(x(14), 1);
+  assert.equal(x(15), 0); // better luck next time
+  assert.equal(x(40), 0);
+  assert.equal(x(14, 10, 5), 5);
+  assert.equal(x(40, 10, 5), 0);
   assert.equal(x(6, 8), 8);
-  assert.equal(x(40, 10, 7), 7);
+  assert.equal(x(14, 10, 7), 7);
   assert.equal(x(6, 99), 10);
   // The everyday game is untouched.
   assert.equal(game.discountFor(6, 5), 5);

@@ -21,7 +21,7 @@ const items = [
 function makeOrder(id) {
   return { id, orderNumber: `KD-20261201-0${id.slice(1)}`, tableId: 't4', tableNumber: '04', customerName: 'Ravi', customerPhone: '', specialInstructions: '', ...computeTotals(items, { roundTotal: true }), discountSource: null, orderStatus: 'preparing', paymentStatus: 'pending', paymentMethod: null, isClosed: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), statusHistory: [{ status: 'pending', at: new Date().toISOString(), byName: 'Customer' }], invoiceNumber: null, localDate: '2026-12-01', feedback: null, version: 1 };
 }
-const orders = { o1: makeOrder('o1'), o2: makeOrder('o2') };
+const orders = { o1: makeOrder('o1'), o2: makeOrder('o2'), o3: makeOrder('o3') };
 const sessions = {};
 const settings = { restaurantName: restaurant.name, brandName: 'Krishna Dine', address: restaurant.address, phone: restaurant.phone, serviceChargeEnabled: false, serviceChargeRate: 0, roundTotal: true, invoiceFooter: restaurant.invoiceFooter, upiId: 'krishna@sbi', gameEnabled: true, gameMaxDiscount: 5, christmasEnabled: true, christmasMinDiscount: 1, christmasMaxDiscount: 10, christmasEndsAt: null };
 const table = { id: 't4', tableNumber: '04', tableName: 'Table 4', qrToken: 'tok' };
@@ -66,7 +66,7 @@ let flipCalls = 0;
         try {
           const res = game.applyFlip(s, s.deck, r.request().postDataJSON().index);
           Object.assign(s, res.next);
-          if (s.status === 'won') {
+          if (s.status === 'won' && s.discountRate > 0) {
             Object.assign(o, computeTotals(items, { roundTotal: true, discountRate: s.discountRate }), { discountSource: s.theme === 'christmas' ? 'christmas' : 'game', version: o.version + 1, updatedAt: new Date().toISOString() });
             o.statusHistory.push({ status: o.orderStatus, at: new Date().toISOString(), byName: 'Customer', note: `Santa's Christmas gift: won ${s.discountRate}% off in the game` });
             s.applied = true;
@@ -84,14 +84,14 @@ let flipCalls = 0;
   await p.goto(`${BASE}/menu/tok`);
   await p.waitForSelector('[data-testid=xmas-banner]');
   const banner = await p.textContent('[data-testid=xmas-banner]');
-  ok(banner.includes('Christmas Eve offer') && /1.10%/.test(banner), 'menu shows the Christmas Eve offer tag with 1-10%');
+  ok(banner.includes('Christmas Eve offer') && banner.includes('up to 10% off') && !/\d.\d+%/.test(banner), 'menu shows the Christmas Eve offer tag with "up to 10%" and no range');
   await p.screenshot({ path: path.join(out, 'xmas-1-menu-tag.png') });
 
   // ---- Santa invite, play to a win
   await p.goto(`${BASE}/order/o1?t=tok.o1&placed=1`);
   await p.waitForSelector('[data-testid=game-invite][data-theme=christmas]');
   const invite = await p.textContent('[data-testid=game-invite]');
-  ok(invite.includes('Christmas Eve offer') && invite.includes('Santa') && /1.10% off/.test(invite), 'Santa invite with the offer tag');
+  ok(invite.includes('Christmas Eve offer') && invite.includes('Santa') && invite.includes('up to 10% off') && !/\d.\d+%/.test(invite), 'Santa invite says "up to 10%" with no range');
   await p.locator('[data-testid=game-invite]').scrollIntoViewIfNeeded();
   await p.screenshot({ path: path.join(out, 'xmas-2-invite.png') });
 
@@ -159,7 +159,7 @@ let flipCalls = 0;
   await h.evaluate(() => localStorage.setItem('kd_lang', JSON.stringify('hi')));
   await h.reload();
   await h.waitForSelector('[data-testid=game-invite]');
-  ok((await h.textContent('[data-testid=game-invite]')).includes('सांता'), 'Santa invite in Hindi');
+  ok((await h.textContent('[data-testid=game-invite]')).includes('सांता') && (await h.textContent('[data-testid=game-invite]')).includes('10% तक'), 'Santa invite in Hindi says 10% तक');
   await h.locator('[data-testid=game-invite]').scrollIntoViewIfNeeded();
   await h.screenshot({ path: path.join(out, 'xmas-6-invite-hindi.png') });
   await h.click('[data-testid=game-play]');
@@ -167,6 +167,21 @@ let flipCalls = 0;
   ok(sessions.o2.status === 'lost' && orders.o2.discount === 0, 'timeout: no gift, bill unchanged');
   await h.locator('[data-testid=game-lost]').scrollIntoViewIfNeeded();
   await h.screenshot({ path: path.join(out, 'xmas-7-lost-hindi.png') });
+
+  // ---- Finished in too many turns: no gift, "Better luck next time"
+  ok(game.discountFor(15, 10, { theme: 'christmas', minDiscount: 1 }) === 0 && game.discountFor(14, 10, { theme: 'christmas', minDiscount: 1 }) === 1, 'more than 14 turns gives no gift, 14 turns gives 1%');
+  const deck3 = game.newDeck(undefined, game.CHRISTMAS_CARDS);
+  sessions.o3 = { theme: 'christmas', deck: deck3, status: 'won', matched: deck3.map((_, i) => i), open: null, turns: 18, flips: 36, minDiscount: 1, maxDiscount: 10, discountRate: 0, applied: false, startedAt: new Date() };
+  const l = await ctx.newPage();
+  l.on('pageerror', (e) => errors.push(e.message));
+  await l.goto(`${BASE}/order/o3?t=tok.o3`);
+  await l.evaluate(() => localStorage.setItem('kd_lang', JSON.stringify('en')));
+  await l.reload();
+  await l.waitForSelector('[data-testid=game-luck]');
+  ok((await l.textContent('[data-testid=game-luck]')).includes('Better luck next time') && !(await l.locator('[data-testid=game-won]').count()) && orders.o3.discount === 0, '18 turns: Better luck next time, no gift, bill unchanged');
+  await l.locator('[data-testid=game-luck]').scrollIntoViewIfNeeded();
+  await l.screenshot({ path: path.join(out, 'xmas-12-better-luck.png') });
+  await l.close();
 
   // ---- Staff views + owner switch
   const staffCtx = await b.newContext({ viewport: { width: 1300, height: 900 }, deviceScaleFactor: 2 });

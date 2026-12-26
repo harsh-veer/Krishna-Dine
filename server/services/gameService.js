@@ -33,17 +33,17 @@ const TIERS = [
   { maxTurns: Infinity, rate: 1 },
 ];
 // Christmas offer: Santa's gift for a win, before the owner's 1-10% range is applied.
+// 6 pairs, so 6 turns is the fewest possible. More than 14 turns: no gift ("Better luck next time").
 const CHRISTMAS_TIERS = [
-  { maxTurns: 8, rate: 10 },
-  { maxTurns: 9, rate: 9 },
-  { maxTurns: 10, rate: 8 },
-  { maxTurns: 11, rate: 7 },
-  { maxTurns: 12, rate: 6 },
-  { maxTurns: 13, rate: 5 },
-  { maxTurns: 14, rate: 4 },
-  { maxTurns: 15, rate: 3 },
-  { maxTurns: 16, rate: 2 },
-  { maxTurns: Infinity, rate: 1 },
+  { maxTurns: 6, rate: 10 }, // a perfect game only
+  { maxTurns: 7, rate: 8 },
+  { maxTurns: 8, rate: 6 },
+  { maxTurns: 9, rate: 5 },
+  { maxTurns: 10, rate: 4 },
+  { maxTurns: 12, rate: 3 },
+  { maxTurns: 13, rate: 2 },
+  { maxTurns: 14, rate: 1 },
+  { maxTurns: Infinity, rate: 0 },
 ];
 
 function clampMax(max, ceiling = NORMAL_MAX) {
@@ -57,6 +57,7 @@ function discountFor(turns, maxDiscount, { theme = 'classic', minDiscount = 0 } 
     const max = clampMax(maxDiscount, MAX_DISCOUNT_RATE);
     const min = Math.min(clampMax(minDiscount || 1, MAX_DISCOUNT_RATE), max);
     const tier = CHRISTMAS_TIERS.find((t) => turns <= t.maxTurns);
+    if (!tier.rate) return 0; // finished, but too many turns: no gift
     return Math.min(Math.max(tier.rate, min), max);
   }
   const tier = TIERS.find((t) => turns <= t.maxTurns);

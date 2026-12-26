@@ -208,7 +208,14 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
         </div>
       )}
 
-      {state.status === 'won' && xmas && (
+      {state.status === 'won' && xmas && !state.discountRate && (
+        <div className="animate-pop px-5 pt-5 text-center" data-testid="game-luck">
+          <span className="text-4xl" aria-hidden="true">🎅🍀</span>
+          <h3 className="mt-1 text-lg font-extrabold text-brand-950">{t('xmas.luckTitle')}</h3>
+          <p className="mt-1 text-sm text-brand-900/70">{t('xmas.luckSub', { n: state.turns })}</p>
+        </div>
+      )}
+      {state.status === 'won' && xmas && state.discountRate > 0 && (
         <div className="animate-pop px-5 pt-14 text-center" data-testid="game-won">
           <SantaGift rate={state.discountRate} />
           <h3 className="mt-1 text-xl font-extrabold text-[#8e1b1b]">{t('xmas.wonTitle', { p: state.discountRate })}</h3>

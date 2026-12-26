@@ -117,7 +117,7 @@ export default function SettingsPage() {
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
                 </select>
               </Field>
-              <Field label="Highest gift" error={e.christmasMaxDiscount?.message} hint="The best players get this.">
+              <Field label="Highest gift" error={e.christmasMaxDiscount?.message} hint="The best players get this. Customers see &quot;up to&quot; this number.">
                 <select className="input" {...register('christmasMaxDiscount')} data-testid="xmas-max">
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
                 </select>
