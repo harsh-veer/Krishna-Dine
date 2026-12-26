@@ -247,7 +247,8 @@ function marketingConfig(m = {}) {
  *   https://site/page?x=1{{1}}   -> "&from=whatsapp"
  */
 function marketingButtonValue(url = '', own = '') {
-  if (own) return own;
+  const mine = cleanButtonValue(own, url);
+  if (mine) return mine;
   const base = String(url).replace(/\{\{\s*1\s*\}\}.*$/, '');
   if (/\/$/.test(base)) return /\/view-menu\/?$/.test(base) ? '?from=whatsapp' : 'view-menu?from=whatsapp';
   if (base.includes('?')) return /[?&]$/.test(base) ? 'from=whatsapp' : '&from=whatsapp';
@@ -402,6 +403,7 @@ function graphError(res, data) {
   const raw = [err.message || `HTTP ${res.status}`, details].filter(Boolean).join(' - ');
   const e = new Error(`WhatsApp API: ${hint || raw}`);
   e.metaCode = code;
+  e.metaSubcode = sub;
   e.metaMessage = raw;
   return e;
 }
@@ -467,7 +469,7 @@ async function sendMarketing({ phone91, name, restaurant }, fetchImpl = globalTh
   const tpl = await fetchTemplate(c, m.templateName, m.templateLang, fetchImpl).catch(() => null);
   const urlButtons = tpl && Array.isArray(tpl.buttons)
     ? tpl.buttons.filter((b) => b.dynamic).map((b) => ({ index: b.index, source: 'fixed', fixed: marketingButtonValue(b.url, m.buttonValue) }))
-    : [{ index: 0, source: 'fixed', fixed: m.buttonValue || '?from=whatsapp' }]; // unknown layout: Meta's answer corrects it
+    : [{ index: 0, source: 'fixed', fixed: cleanButtonValue(m.buttonValue, '') || '?from=whatsapp' }]; // unknown layout: Meta's answer corrects it
   const tc = { ...c, template: m.templateName, lang: m.templateLang, bodyParams: m.bodyParams, paramNames: m.paramNames, headerParam: m.headerParam, urlButtons };
   const values = templateValues({ restaurant, order: { customerName: name || 'Sir' }, link: '' });
   // Without the template (no WABA ID) a button that does not exist would be refused: retry once with none.
@@ -483,23 +485,96 @@ async function sendMarketing({ phone91, name, restaurant }, fetchImpl = globalTh
   }
 }
 
+const TPL_FIELDS = ['name,status,language,category,components,parameter_format', 'name,status,language,category,components'];
+const isMissingObject = (e) => e && (e.metaSubcode === 33 || /does not exist|Unsupported get request|cannot be loaded|nonexisting field/i.test(e.metaMessage || ''));
+
+/** WhatsApp Business Account IDs this token can manage (from Meta's token info). */
+async function wabaIdsFromToken(c, fetchImpl = globalThis.fetch) {
+  try {
+    const r = await graph(c, `debug_token?input_token=${encodeURIComponent(c.token)}`, { fetchImpl });
+    const scopes = (r.data && r.data.granular_scopes) || [];
+    const ids = scopes.filter((x) => /whatsapp_business_(management|messaging)/.test(x.scope)).flatMap((x) => x.target_ids || []);
+    return [...new Set(ids.map(String))];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Reads templates by name. Tries without the newer parameter_format field if Meta refuses it,
+ * and if the saved Business Account ID is wrong (for example the Phone number ID or App ID was
+ * pasted), finds the right one from the token. Returns { list, wabaId, wabaFixed }.
+ */
+async function readTemplates(c, name, fetchImpl = globalThis.fetch) {
+  const tryId = async (id) => {
+    let last;
+    for (const fields of TPL_FIELDS) {
+      try {
+        const r = await graph(c, `${encodeURIComponent(id)}/message_templates?name=${encodeURIComponent(name)}&fields=${fields}&limit=50`, { fetchImpl });
+        return (r.data || []).map(analyseTemplate).filter((t) => t.name === name);
+      } catch (e) {
+        last = e;
+        if (e.metaCode !== 100) break; // only a refused value/field is worth a second try
+      }
+    }
+    throw last;
+  };
+  let firstErr = null;
+  if (c.wabaId) {
+    try {
+      return { list: await tryId(c.wabaId), wabaId: c.wabaId, wabaFixed: false };
+    } catch (e) {
+      firstErr = e;
+      if (e.metaCode !== 100 && !isMissingObject(e)) throw e;
+    }
+  }
+  for (const id of await wabaIdsFromToken(c, fetchImpl)) {
+    if (id === c.wabaId) continue;
+    try {
+      return { list: await tryId(id), wabaId: id, wabaFixed: true };
+    } catch {
+      /* try the next one */
+    }
+  }
+  const e = firstErr || new Error('WhatsApp API: No WhatsApp Business Account ID set.');
+  if (firstErr) {
+    const idIsPhone = c.wabaId && c.wabaId === c.phoneNumberId;
+    e.message = `WhatsApp API: ${idIsPhone ? 'The WhatsApp Business Account ID is the same as the Phone number ID. They are two different numbers.' : `Meta could not open WhatsApp Business Account ID ${c.wabaId}.`} In Meta (WhatsApp Manager > Account tools, or API Setup), copy the "WhatsApp Business Account ID" into Settings > WhatsApp bill. Meta said: ${firstErr.metaMessage || firstErr.message}`;
+  }
+  throw e;
+}
+
+/** A pasted full link in the button box: keep only what comes after the button's own URL. */
+function cleanButtonValue(own, url) {
+  const v = String(own || '').replace(/\s+/g, '');
+  if (!/^https?:\/\//i.test(v)) return v;
+  const base = String(url || '').replace(/\{\{\s*1\s*\}\}.*$/, '');
+  return base && v.toLowerCase().startsWith(base.toLowerCase()) ? v.slice(base.length) : '';
+}
+
 /** Checks the offer template against Meta and says what it looks like. */
 async function checkMarketing(c, fetchImpl = globalThis.fetch) {
   const m = c.marketing || marketingConfig();
   const problems = [];
   const out = { ok: false, template: null, problems, buttonUrls: [] };
   if (!c.token || !c.phoneNumberId) problems.push('The WhatsApp Business API is not set up yet (Settings > WhatsApp bill: token and Phone number ID).');
-  if (!c.wabaId) problems.push('Add the WhatsApp Business Account ID in Settings so the template can be checked.');
   if (problems.length) return out;
   TEMPLATE_CACHE.clear();
   let list;
   try {
-    const r = await graph(c, `${encodeURIComponent(c.wabaId)}/message_templates?name=${encodeURIComponent(m.templateName)}&fields=name,status,language,category,components,parameter_format&limit=50`, { fetchImpl });
-    list = (r.data || []).map(analyseTemplate).filter((t) => t.name === m.templateName);
+    const r = await readTemplates(c, m.templateName, fetchImpl);
+    list = r.list;
+    if (r.wabaFixed) {
+      out.wabaId = r.wabaId;
+      out.note = c.wabaId
+        ? `The saved WhatsApp Business Account ID (${c.wabaId}) is wrong. Your token's account is ${r.wabaId}: put that in Settings > WhatsApp bill and save.`
+        : `Your WhatsApp Business Account ID is ${r.wabaId}. Put it in Settings > WhatsApp bill and save.`;
+    }
   } catch (e) {
     problems.push(`Could not read templates: ${e.message.replace(/^WhatsApp API: /, '')}`);
     return out;
   }
+  if (/^https?:\/\//i.test(m.buttonValue)) out.buttonNote = 'You typed a full link in the View Menu button box. Only the part after the button\'s own link goes there, so it is ignored. Leave the box empty.';
   const t = list.find((x) => x.language === m.templateLang) || null;
   out.template = t;
   if (!t) {
@@ -559,12 +634,12 @@ function fixButtonsFromError(buttons, e, spare) {
 const TEMPLATE_CACHE = new Map();
 const TEMPLATE_TTL = 10 * 60 * 1000;
 async function fetchTemplate(c, name, lang, fetchImpl = globalThis.fetch) {
-  if (!c.wabaId || !c.token || !name) return null;
-  const key = `${c.wabaId}|${name}|${lang}`;
+  if (!c.token || !name) return null;
+  const key = `${c.wabaId || 'auto'}|${name}|${lang}`;
   const hit = TEMPLATE_CACHE.get(key);
   if (hit && Date.now() - hit.at < TEMPLATE_TTL) return hit.tpl;
-  const r = await graph(c, `${encodeURIComponent(c.wabaId)}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,language,category,components,parameter_format&limit=50`, { fetchImpl });
-  const found = (r.data || []).map(analyseTemplate).find((t) => t.name === name && t.language === lang) || null;
+  const { list } = await readTemplates(c, name, fetchImpl);
+  const found = list.find((t) => t.language === lang) || null;
   TEMPLATE_CACHE.set(key, { at: Date.now(), tpl: found });
   return found;
 }

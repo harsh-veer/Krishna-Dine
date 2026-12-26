@@ -229,8 +229,14 @@ export default function CloudOffers({ customers, orders, error: loadError, reloa
           htmlFor="mk-btn"
           hint={`Leave empty: worked out from the button link. ${check?.buttonUrls?.length ? `The button will open ${check.buttonUrls[0].url}` : ''}`}
         >
-          <Input id="mk-btn" placeholder="automatic (?from=whatsapp)" value={form.buttonValue} onChange={(e) => setForm({ ...form, buttonValue: e.target.value.replace(/\s+/g, '') })} />
+          <Input id="mk-btn" data-testid="mk-btn" placeholder="automatic (?from=whatsapp)" value={form.buttonValue} onChange={(e) => setForm({ ...form, buttonValue: e.target.value.replace(/\s+/g, '') })} />
         </Field>
+        {/^https?:\/\//i.test(form.buttonValue || '') && (
+          <p className="-mt-2 flex items-center gap-2 text-xs text-amber-800">
+            <AlertTriangle className="h-4 w-4 shrink-0" /> Not a full link here: the button already has its link. Leave this empty.
+            <button type="button" className="font-semibold underline" onClick={() => setForm({ ...form, buttonValue: '' })}>Clear</button>
+          </p>
+        )}
         {vars.length > 0 && (
           <div className="space-y-2">
             <div className="label">Template variables</div>
@@ -267,6 +273,8 @@ export default function CloudOffers({ customers, orders, error: loadError, reloa
                 {check.problems.map((p) => <li key={p} className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {p}</li>)}
               </ul>
             )}
+            {check.note && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900" data-testid="mk-check-note">{check.note}</p>}
+            {check.buttonNote && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{check.buttonNote}</p>}
             {tpl && (
               <div className="flex flex-wrap gap-2 text-xs">
                 <Badge tone={tpl.status === 'APPROVED' ? 'green' : 'amber'}>{tpl.status}</Badge>

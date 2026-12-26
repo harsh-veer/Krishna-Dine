@@ -46,7 +46,7 @@ const srv = { marketing: { templateName: 'krishna_merry', templateLang: 'en', bo
       return r.fulfill({ json: { success: true, data: orders.slice((page - 1) * limit, page * limit), meta: { page, limit, total: orders.length, pages: Math.ceil(orders.length / limit) } } });
     }
     if (pth === '/offers/cloud') return j({ ready: true, wabaSet: true, marketing: srv.marketing, campaign: `${srv.marketing.templateName}:en`, sends: srv.sends, optOut: srv.optOut, valueOptions: [{ value: 'name', label: 'Customer name' }] });
-    if (pth === '/offers/cloud/check') return j({ ok: true, problems: [], template: merry, buttonUrls: [{ text: 'View Menu', url: 'https://krishna-dine.vercel.app/view-menu?from=whatsapp', value: '?from=whatsapp' }] });
+    if (pth === '/offers/cloud/check') return j({ ok: true, problems: [], note: srv.checkNote, template: merry, buttonUrls: [{ text: 'View Menu', url: 'https://krishna-dine.vercel.app/view-menu?from=whatsapp', value: '?from=whatsapp' }] });
     if (pth === '/offers/cloud/test') { srv.tests.push(body.phone); return j({ sent: true, phone: '+919999900000' }); }
     if (pth === '/offers/cloud/opt-out') {
       const p91 = `91${body.phone.slice(-10)}`;
@@ -107,7 +107,8 @@ const srv = { marketing: { templateName: 'krishna_merry', templateLang: 'en', bo
   await p.getByTestId('mk-confirm').click();
   await p.getByText('Done: 2 sent, 0 failed, 0 skipped').waitFor();
   ok(srv.batches.length === 1 && srv.batches[0].customers.length === 2 && srv.batches[0].customers[0].phone === '919876543210', 'selected customers sent in one batch');
-  ok(/2/.test(await p.getByRole('tab', { name: /^Sent/ }).innerText()), 'they move to Sent');
+  await p.getByRole('tab', { name: /^Sent\s*2/ }).waitFor({ timeout: 5000 });
+  ok(true, 'they move to Sent');
 
   // STOP a customer
   await rows.first().getByTestId('mk-stop').click();
@@ -131,7 +132,20 @@ const srv = { marketing: { templateName: 'krishna_merry', templateLang: 'en', bo
   await p.getByTestId('mk-confirm').click();
   await p.getByText(/Stopped: The access token is wrong/).waitFor();
   ok(srv.batches.at(-1).resend === true, 'Send again asks the server to resend');
-  ok(/1/.test(await p.getByRole('tab', { name: /Failed/ }).innerText()), 'failed customer listed under Failed');
+  await p.getByRole('tab', { name: /Failed\s*1/ }).waitFor({ timeout: 5000 });
+  ok(true, 'failed customer listed under Failed');
+
+  // Full link typed in the button box -> warning + Clear
+  await p.getByTestId('mk-btn').fill('https://krishna-dine.vercel.app/view-menu');
+  ok(await p.getByText('Not a full link here').isVisible(), 'warns when a full link is typed in the button box');
+  await p.getByRole('button', { name: 'Clear' }).click();
+  ok((await p.getByTestId('mk-btn').inputValue()) === '', 'Clear empties the button box');
+
+  // Wrong Business Account ID found from the token -> note says which to save
+  srv.checkNote = 'The saved WhatsApp Business Account ID (555) is wrong. Your token\'s account is 888: put that in Settings > WhatsApp bill and save.';
+  await p.getByTestId('mk-check').click();
+  await p.getByTestId('mk-check-note').waitFor();
+  ok((await p.getByTestId('mk-check-note').innerText()).includes('888'), 'check shows the right Business Account ID to save');
 
   // Change template name -> must save before sending
   await p.getByTestId('mk-name').fill('krishna_newyear');

@@ -89,3 +89,43 @@ test('check shows the final button link and flags a Call button without a number
   const pending = await wa.checkMarketing(config(), fakeGraph([{ ...merry, status: 'PENDING' }]));
   assert.match(pending.problems.join(' '), /PENDING/);
 });
+
+test('a wrong Business Account ID is found from the token and the check says which to save', async () => {
+  const c = wa.buildConfig({ phoneNumberId: '555', wabaId: '555', accessToken: wa.encryptSecret('tok') }, {});
+  const f = async (url) => {
+    if (url.includes('/debug_token')) return { ok: true, json: async () => ({ data: { granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: ['888'] }] } }) };
+    if (url.includes('/555/message_templates')) return { ok: false, status: 400, json: async () => ({ error: { code: 100, error_subcode: 33, message: 'Unsupported get request. Object with ID 555 does not exist' } }) };
+    if (url.includes('/888/message_templates')) return { ok: true, json: async () => ({ data: [merry] }) };
+    return { ok: true, json: async () => ({}) };
+  };
+  const r = await wa.checkMarketing(c, f);
+  assert.equal(r.ok, true, r.problems.join('; '));
+  assert.equal(r.wabaId, '888');
+  assert.match(r.note, /888/);
+});
+
+test('when nothing works the reason names the Business Account ID and keeps Meta\'s words', async () => {
+  const c = wa.buildConfig({ phoneNumberId: '555', wabaId: '555', accessToken: wa.encryptSecret('tok') }, {});
+  const f = async (url) => (url.includes('/debug_token')
+    ? { ok: true, json: async () => ({ data: {} }) }
+    : { ok: false, status: 400, json: async () => ({ error: { code: 100, message: 'Unsupported get request.' } }) });
+  const r = await wa.checkMarketing(c, f);
+  assert.match(r.problems[0], /same as the Phone number ID/);
+  assert.match(r.problems[0], /Unsupported get request/);
+});
+
+test('if Meta refuses the parameter_format field, templates are read without it', async () => {
+  const f = async (url) => (url.includes('parameter_format')
+    ? { ok: false, status: 400, json: async () => ({ error: { code: 100, message: '(#100) Tried accessing nonexisting field (parameter_format)' } }) }
+    : { ok: true, json: async () => ({ data: [merry] }) });
+  const r = await wa.checkMarketing(config(), f);
+  assert.equal(r.ok, true, r.problems.join('; '));
+});
+
+test('a full link typed in the button box is not added to the button link', async () => {
+  assert.equal(wa.marketingButtonValue('https://krishna-dine.vercel.app/view-menu{{1}}', 'https://krishna-dine.vercel.app/view-menu'), '?from=whatsapp');
+  assert.equal(wa.marketingButtonValue('https://krishna-dine.vercel.app/{{1}}', 'https://krishna-dine.vercel.app/view-menu'), 'view-menu');
+  const r = await wa.checkMarketing(config({ templateName: 'krishna_merry', templateLang: 'en', buttonValue: 'https://krishna-dine.vercel.app/view-menu' }), fakeGraph([merry]));
+  assert.equal(r.buttonUrls[0].url, 'https://krishna-dine.vercel.app/view-menu?from=whatsapp');
+  assert.match(r.buttonNote, /Leave the box empty/);
+});
