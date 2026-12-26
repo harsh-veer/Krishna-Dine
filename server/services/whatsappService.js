@@ -508,13 +508,15 @@ async function wabaIdsFromToken(c, fetchImpl = globalThis.fetch) {
 async function readTemplates(c, name, fetchImpl = globalThis.fetch) {
   const tryId = async (id) => {
     let last;
-    for (const fields of TPL_FIELDS) {
+    // Narrowest first; the last try sends no filters at all (Meta's default fields) and picks the name here.
+    const queries = [...TPL_FIELDS.map((f) => `name=${encodeURIComponent(name)}&fields=${f}&limit=50`), 'limit=100', ''];
+    for (const q of queries) {
       try {
-        const r = await graph(c, `${encodeURIComponent(id)}/message_templates?name=${encodeURIComponent(name)}&fields=${fields}&limit=50`, { fetchImpl });
+        const r = await graph(c, `${encodeURIComponent(id)}/message_templates${q ? `?${q}` : ''}`, { fetchImpl });
         return (r.data || []).map(analyseTemplate).filter((t) => t.name === name);
       } catch (e) {
         last = e;
-        if (e.metaCode !== 100) break; // only a refused value/field is worth a second try
+        if (e.metaCode !== 100) break; // only a refused value/field is worth another try
       }
     }
     throw last;
@@ -539,7 +541,8 @@ async function readTemplates(c, name, fetchImpl = globalThis.fetch) {
   const e = firstErr || new Error('WhatsApp API: No WhatsApp Business Account ID set.');
   if (firstErr) {
     const idIsPhone = c.wabaId && c.wabaId === c.phoneNumberId;
-    e.message = `WhatsApp API: ${idIsPhone ? 'The WhatsApp Business Account ID is the same as the Phone number ID. They are two different numbers.' : `Meta could not open WhatsApp Business Account ID ${c.wabaId}.`} In Meta (WhatsApp Manager > Account tools, or API Setup), copy the "WhatsApp Business Account ID" into Settings > WhatsApp bill. Meta said: ${firstErr.metaMessage || firstErr.message}`;
+    e.message = `WhatsApp API: ${idIsPhone ? 'The WhatsApp Business Account ID is the same as the Phone number ID. They are two different numbers.' : `Meta would not list templates for WhatsApp Business Account ID ${c.wabaId}.`} Meta said: ${firstErr.metaMessage || firstErr.message}`;
+    e.readOnly = true;
   }
   throw e;
 }
@@ -571,7 +574,11 @@ async function checkMarketing(c, fetchImpl = globalThis.fetch) {
         : `Your WhatsApp Business Account ID is ${r.wabaId}. Put it in Settings > WhatsApp bill and save.`;
     }
   } catch (e) {
-    problems.push(`Could not read templates: ${e.message.replace(/^WhatsApp API: /, '')}`);
+    // Reading templates needs extra rights (and the right account ID); sending does not. Bills
+    // already go out without it, so this is only a warning.
+    out.unchecked = true;
+    out.warning = `Could not read the template from Meta, so it was not checked: ${e.message.replace(/^WhatsApp API: /, '')}`;
+    out.hint = 'You can still send. Send a test to yourself first: if it arrives with the View Menu and Call Now buttons, everything is fine. To make this check work, the Settings token needs the whatsapp_business_management permission and the WhatsApp Business Account ID must be the one shown in WhatsApp Manager.';
     return out;
   }
   if (/^https?:\/\//i.test(m.buttonValue)) out.buttonNote = 'You typed a full link in the View Menu button box. Only the part after the button\'s own link goes there, so it is ignored. Leave the box empty.';
@@ -638,8 +645,13 @@ async function fetchTemplate(c, name, lang, fetchImpl = globalThis.fetch) {
   const key = `${c.wabaId || 'auto'}|${name}|${lang}`;
   const hit = TEMPLATE_CACHE.get(key);
   if (hit && Date.now() - hit.at < TEMPLATE_TTL) return hit.tpl;
-  const { list } = await readTemplates(c, name, fetchImpl);
-  const found = list.find((t) => t.language === lang) || null;
+  let found = null;
+  try {
+    const { list } = await readTemplates(c, name, fetchImpl);
+    found = list.find((t) => t.language === lang) || null;
+  } catch {
+    found = null; // cannot read templates with this token: send without, and do not ask again for 10 minutes
+  }
   TEMPLATE_CACHE.set(key, { at: Date.now(), tpl: found });
   return found;
 }

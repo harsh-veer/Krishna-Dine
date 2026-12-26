@@ -266,7 +266,12 @@ export default function CloudOffers({ customers, orders, error: loadError, reloa
 
         {check && (
           <div className="space-y-3" data-testid="mk-check-result">
-            {check.ok ? (
+            {check.unchecked ? (
+              <div className="space-y-1 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900" data-testid="mk-check-warning">
+                <p className="flex gap-2 font-semibold"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {check.warning}</p>
+                <p>{check.hint}</p>
+              </div>
+            ) : check.ok ? (
               <p className="flex items-center gap-2 rounded-2xl bg-brand-50 p-3 text-sm font-semibold text-brand-800"><CheckCircle2 className="h-5 w-5" /> "{tpl?.name}" is approved and ready to send.</p>
             ) : (
               <ul className="space-y-1 rounded-2xl bg-red-50 p-3 text-sm text-red-800">

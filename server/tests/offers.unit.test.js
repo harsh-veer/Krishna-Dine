@@ -110,8 +110,40 @@ test('when nothing works the reason names the Business Account ID and keeps Meta
     ? { ok: true, json: async () => ({ data: {} }) }
     : { ok: false, status: 400, json: async () => ({ error: { code: 100, message: 'Unsupported get request.' } }) });
   const r = await wa.checkMarketing(c, f);
-  assert.match(r.problems[0], /same as the Phone number ID/);
-  assert.match(r.problems[0], /Unsupported get request/);
+  assert.equal(r.unchecked, true);
+  assert.equal(r.problems.length, 0, 'not reading the template is a warning, not a blocker');
+  assert.match(r.warning, /same as the Phone number ID/);
+  assert.match(r.warning, /Unsupported get request/);
+  assert.match(r.hint, /still send/);
+});
+
+test('templates are read with no filters when Meta says "Invalid parameter" to the filtered read', async () => {
+  const seen = [];
+  const f = async (url) => {
+    seen.push(url);
+    if (url.includes('/debug_token')) return { ok: true, json: async () => ({ data: {} }) };
+    if (/message_templates\?/.test(url)) return { ok: false, status: 400, json: async () => ({ error: { code: 100, message: 'Invalid parameter' } }) };
+    return { ok: true, json: async () => ({ data: [merry, { ...merry, name: 'other' }] }) };
+  };
+  const r = await wa.checkMarketing(config(), f);
+  assert.equal(r.ok, true, r.problems.join('; ') + (r.warning || ''));
+  assert.ok(seen.some((u) => u.endsWith('/777/message_templates')));
+});
+
+test('sending works when the template cannot be read, and asks Meta for it only once per 10 minutes', async () => {
+  let reads = 0;
+  const sent = [];
+  const f = async (url, opts) => {
+    if (url.includes('message_templates') || url.includes('debug_token')) { reads += 1; return { ok: false, status: 400, json: async () => ({ error: { code: 100, message: 'Invalid parameter' } }) }; }
+    sent.push(JSON.parse(opts.body));
+    return { ok: true, json: async () => ({ messages: [{ id: 'w' }] }) };
+  };
+  const c = config();
+  await wa.sendMarketing({ phone91: '919876543210', restaurant }, f, c);
+  const after1 = reads;
+  await wa.sendMarketing({ phone91: '919876543211', restaurant }, f, c);
+  assert.equal(reads, after1, 'second send does not read again');
+  assert.deepEqual(sent[0].template.components, [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '?from=whatsapp' }] }]);
 });
 
 test('if Meta refuses the parameter_format field, templates are read without it', async () => {

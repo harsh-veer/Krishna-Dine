@@ -46,6 +46,7 @@ const srv = { marketing: { templateName: 'krishna_merry', templateLang: 'en', bo
       return r.fulfill({ json: { success: true, data: orders.slice((page - 1) * limit, page * limit), meta: { page, limit, total: orders.length, pages: Math.ceil(orders.length / limit) } } });
     }
     if (pth === '/offers/cloud') return j({ ready: true, wabaSet: true, marketing: srv.marketing, campaign: `${srv.marketing.templateName}:en`, sends: srv.sends, optOut: srv.optOut, valueOptions: [{ value: 'name', label: 'Customer name' }] });
+    if (pth === '/offers/cloud/check' && srv.unreadable) return j({ ok: false, unchecked: true, problems: [], buttonUrls: [], template: null, warning: 'Could not read the template from Meta, so it was not checked: Meta would not list templates for WhatsApp Business Account ID 1484172927012258. Meta said: Invalid parameter', hint: 'You can still send. Send a test to yourself first.' });
     if (pth === '/offers/cloud/check') return j({ ok: true, problems: [], note: srv.checkNote, template: merry, buttonUrls: [{ text: 'View Menu', url: 'https://krishna-dine.vercel.app/view-menu?from=whatsapp', value: '?from=whatsapp' }] });
     if (pth === '/offers/cloud/test') { srv.tests.push(body.phone); return j({ sent: true, phone: '+919999900000' }); }
     if (pth === '/offers/cloud/opt-out') {
@@ -146,6 +147,15 @@ const srv = { marketing: { templateName: 'krishna_merry', templateLang: 'en', bo
   await p.getByTestId('mk-check').click();
   await p.getByTestId('mk-check-note').waitFor();
   ok((await p.getByTestId('mk-check-note').innerText()).includes('888'), 'check shows the right Business Account ID to save');
+
+  // Template cannot be read (token without template rights): warning only, sending still allowed
+  srv.unreadable = true;
+  await p.getByTestId('mk-check').click();
+  await p.getByTestId('mk-check-warning').waitFor();
+  ok((await p.getByTestId('mk-check-warning').innerText()).includes('You can still send'), 'unreadable template is a warning that says sending still works');
+  ok(await p.getByTestId('mk-test').isEnabled() && await p.getByTestId('mk-send-all').isEnabled(), 'test and send stay enabled without the template check');
+  await p.screenshot({ path: path.join(out, 'cloud-offers-5-unchecked.png') });
+  srv.unreadable = false;
 
   // Change template name -> must save before sending
   await p.getByTestId('mk-name').fill('krishna_newyear');
