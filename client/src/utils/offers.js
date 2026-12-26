@@ -56,6 +56,7 @@ export function loadOffers() {
     selectedId: saved?.selectedId && templates.some((t) => t.id === saved.selectedId) ? saved.selectedId : templates[0].id,
     menuLink: saved?.menuLink || defaultMenuLink(),
     sent: saved?.sent && typeof saved.sent === 'object' ? saved.sent : {}, // { [templateId]: { [phone91]: isoDate } }
+    channel: saved?.channel === 'manual' ? 'manual' : 'cloud', // Offers page tab: Business API or own WhatsApp
   };
 }
 

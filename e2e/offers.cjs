@@ -43,6 +43,7 @@ let me = owner;
       const sorted = [...orders].sort((a, c) => new Date(c.createdAt) - new Date(a.createdAt));
       return r.fulfill({ json: { success: true, data: sorted.slice((page - 1) * limit, page * limit), meta: { page, limit, total: sorted.length, pages: Math.ceil(sorted.length / limit) } } });
     }
+    if (pth.startsWith('/offers/cloud')) return r.fulfill({ status: 404, json: { success: false, message: 'Not found' } }); // old server
     if (pth === '/reports/dashboard') return r.fulfill({ json: { success: true, data: null } });
     return r.fulfill({ json: { success: true, data: [] } });
   });
@@ -59,6 +60,9 @@ let me = owner;
   ok(await p.getByRole('link', { name: 'Offers' }).first().isVisible(), 'owner sees Offers in the menu');
   await p.getByTestId('dashboard-offers').click();
   await p.waitForURL(/\/admin\/offers/);
+  await p.getByText('The server is older than this page').waitFor();
+  ok(true, 'Business API tab is first and explains an old server (redeploy Render)');
+  await p.getByRole('tab', { name: /My WhatsApp/ }).click();
   await p.getByTestId('offer-customer-list').waitFor();
   ok(pages.includes(1) && pages.includes(2), 'loads every page of orders');
 

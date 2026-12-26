@@ -6,6 +6,7 @@ import { Badge, Button, EmptyState, Field, Input, Spinner, Tabs, Textarea } from
 import { orderApi } from '../../services/endpoints';
 import { errorMessage } from '../../services/api';
 import { formatDate, formatINR, uid } from '../../utils/format';
+import CloudOffers from '../../components/CloudOffers';
 import { DEFAULT_TEMPLATES, buildCustomers, fillMessage, greetName, loadOffers, saveOffers, waLink } from '../../utils/offers';
 
 const PAGE = 200; // orders per request (server maximum)
@@ -48,6 +49,7 @@ export default function OffersPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('todo');
   const [shown, setShown] = useState(SHOW_STEP);
+  const channel = state.channel === 'manual' ? 'manual' : 'cloud';
 
   useEffect(() => saveOffers(state), [state]);
 
@@ -115,9 +117,25 @@ export default function OffersPage() {
     <>
       <PageHeader
         title="Offers"
-        description="Send festival offers to past customers from your own WhatsApp. Tap Send, WhatsApp opens with the message ready, then press Send there. Free, no Meta template needed."
+        description={
+          channel === 'cloud'
+            ? 'Send your Meta-approved offer template (krishna_merry) to past customers from the WhatsApp Business number, many at once.'
+            : 'Send festival offers to past customers from your own WhatsApp. Tap Send, WhatsApp opens with the message ready, then press Send there. Free, no Meta template needed.'
+        }
+      />
+      <Tabs
+        tabs={[
+          { value: 'cloud', label: 'Business API (template)' },
+          { value: 'manual', label: 'My WhatsApp (free)' },
+        ]}
+        value={channel}
+        onChange={(v) => update({ channel: v })}
+        className="mb-5 w-fit max-w-full"
       />
 
+      {channel === 'cloud' ? (
+        <CloudOffers customers={customers} orders={orders} error={error} reload={load} />
+      ) : (
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         {/* ---------- Message ---------- */}
         <section className="card space-y-4 p-5" data-testid="offer-template-card">
@@ -280,6 +298,7 @@ export default function OffersPage() {
           )}
         </section>
       </div>
+      )}
     </>
   );
 }

@@ -18,6 +18,7 @@ const settings = require('../controllers/settingsController');
 const pub = require('../controllers/publicController');
 const uploads = require('../controllers/uploadController');
 const push = require('../controllers/pushController');
+const offers = require('../controllers/offerController');
 
 const ADMIN = authorize('admin');
 const STAFF = authorize('admin', 'kitchen');
@@ -137,6 +138,13 @@ router.put('/settings/whatsapp', authenticate, ADMIN, OWNER_WA, validate({ body:
 router.post('/settings/whatsapp/check', authenticate, ADMIN, a(settings.checkWhatsApp));
 router.post('/settings/whatsapp/test', authenticate, ADMIN, OWNER_WA, validate({ body: v.settings.whatsappTest }), a(settings.testWhatsApp));
 router.post('/settings/whatsapp/owner-alert-test', authenticate, ADMIN, OWNER_WA, a(settings.testOwnerAlert));
+
+// ---- Offers through the WhatsApp Business API (owner only)
+router.get('/offers/cloud', authenticate, ADMIN, OWNER_WA, a(offers.status));
+router.post('/offers/cloud/check', authenticate, ADMIN, OWNER_WA, a(offers.check));
+router.post('/offers/cloud/test', authenticate, ADMIN, OWNER_WA, validate({ body: v.offers.test }), a(offers.test));
+router.post('/offers/cloud/send', authenticate, ADMIN, OWNER_WA, validate({ body: v.offers.send }), a(offers.send));
+router.post('/offers/cloud/opt-out', authenticate, ADMIN, OWNER_WA, validate({ body: v.offers.optOut }), a(offers.optOut));
 
 // ---- Uploads
 router.post('/uploads', authenticate, ADMIN, imageUpload.single('image'), a(uploads.create));

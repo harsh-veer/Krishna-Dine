@@ -111,6 +111,7 @@ const VALUE_LABELS = {
   event: 'What was sent (Bill sent...)',
   customerPhone: 'Customer mobile',
   sentAt: 'Time sent',
+  menuLink: 'Menu link (view-only menu)',
 };
 const VALUE_KEYS = Object.keys(VALUE_LABELS);
 
@@ -134,6 +135,7 @@ function templateValues({ restaurant, order, link, extra = {} }) {
     event: '',
     customerPhone: order.customerPhone ? `+91 ${String(order.customerPhone).slice(-10)}` : '',
     sentAt: '',
+    menuLink: env.publicMenuUrl ? `${env.publicMenuUrl}/view-menu` : '',
     ...extra,
   };
 }
@@ -199,6 +201,7 @@ function buildConfig(db = {}, e = process.env) {
     apologyMax: Math.max(1, Math.min(4, Number(w.apologyMax) || 3)),
     autoSend: !!w.autoSend,
     ownerAlert: ownerAlertConfig(w.ownerAlert),
+    marketing: marketingConfig(w.marketing),
     envLocked: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WABA_ID', 'WHATSAPP_MODE'].filter((k) => String(e[k] || '').trim() && (k !== 'WHATSAPP_MODE' || String(e[k]).toLowerCase() === 'cloud')),
   };
   c.enabled = c.mode === 'cloud' && !!c.token && !!c.phoneNumberId;
@@ -218,6 +221,37 @@ function normalizeUrlButtons(w = {}) {
     .map((b) => ({ index: Math.max(0, Math.min(9, Number(b.index) || 0)), source: b.source === 'fixed' ? 'fixed' : 'billToken', fixed: String(b.fixed || '').trim() }))
     .filter((b) => !seen.has(b.index) && seen.add(b.index))
     .sort((a, b) => a.index - b.index);
+}
+
+/**
+ * Marketing (offer) template sent from the Offers page, for example krishna_merry.
+ * buttonValue fills {{1}} of a dynamic website button; empty = worked out from the button URL.
+ */
+const DEFAULT_MARKETING_TEMPLATE = 'krishna_merry';
+function marketingConfig(m = {}) {
+  const x = m || {};
+  return {
+    templateName: String(x.templateName || DEFAULT_MARKETING_TEMPLATE).trim(),
+    templateLang: String(x.templateLang || 'en').trim() || 'en',
+    bodyParams: Array.isArray(x.bodyParams) ? [...x.bodyParams] : [],
+    paramNames: Array.isArray(x.paramNames) ? x.paramNames.filter(Boolean) : [],
+    headerParam: x.headerParam || 'none',
+    buttonValue: String(x.buttonValue || '').replace(/\s+/g, ''),
+  };
+}
+
+/**
+ * What goes in {{1}} of a dynamic website button of an offer template.
+ *   https://site/view-menu{{1}}  -> "?from=whatsapp"            (opens https://site/view-menu?from=whatsapp)
+ *   https://site/{{1}}           -> "view-menu?from=whatsapp"   (opens the menu too)
+ *   https://site/page?x=1{{1}}   -> "&from=whatsapp"
+ */
+function marketingButtonValue(url = '', own = '') {
+  if (own) return own;
+  const base = String(url).replace(/\{\{\s*1\s*\}\}.*$/, '');
+  if (/\/$/.test(base)) return /\/view-menu\/?$/.test(base) ? '?from=whatsapp' : 'view-menu?from=whatsapp';
+  if (base.includes('?')) return /[?&]$/.test(base) ? 'from=whatsapp' : '&from=whatsapp';
+  return '?from=whatsapp';
 }
 
 /** Thank-you / apology template settings (sent after a customer rates the food). */
@@ -345,6 +379,8 @@ const ERROR_HINTS = {
   131047: 'More than 24 hours since the customer last messaged you. Only an approved template can be sent.',
   131042: 'There is a payment problem on the WhatsApp Business account. Add a payment method in Meta Business Settings.',
   131031: 'The WhatsApp Business account is locked by Meta.',
+  131049: 'Meta held this marketing message back to protect the customer from too many business messages. Try this customer another day.',
+  131050: 'This customer has stopped marketing messages from your business.',
   131056: 'Too many messages to this customer in a short time. Try again in a minute.',
   130429: 'Sending too fast. Try again in a minute.',
   132000: 'The number of template variables does not match the approved template. Use "Check setup" to see what it expects.',
@@ -393,17 +429,23 @@ async function sendViaCloud({ phone91, restaurant, order, link, buttonText }, fe
   // website buttons whose URL ends in {{1}} get a value, at their real position. Call and
   // static buttons never get parameters.
   const tpl = await fetchTemplate(c, c.template, c.lang, fetchImpl).catch(() => null);
-  let tc = { ...c, bodyParams: currencySafeParams(c.bodyParams, tpl), urlButtons: resolveUrlButtons(c.urlButtons, tpl) };
+  const tc = { ...c, bodyParams: currencySafeParams(c.bodyParams, tpl), urlButtons: resolveUrlButtons(c.urlButtons, tpl) };
+  const data = await postTemplate(c, tc, { phone91, values, buttonText }, fetchImpl);
+  return { messageId: data.messages && data.messages[0] && data.messages[0].id };
+}
+
+/**
+ * Posts a template message. If the template could not be read, Meta's answer tells us the real
+ * button layout, so fix and retry (max 3 tries):
+ *  #132018 "Button at index 1 is of type Call and does not support parameters" -> drop that button's value
+ *  #131008 "Button at index 0 of type Url requires a parameter"                -> add a value for that button
+ */
+async function postTemplate(c, tc, { phone91, values, buttonText }, fetchImpl = globalThis.fetch) {
   const post = (cfg) => graph(c, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body: buildTemplatePayload(cfg, { phone91, values, buttonText }), fetchImpl });
-  // If the template could not be read, Meta's answer tells us the real button layout. Fix and retry (max 3 tries):
-  //  #132018 "Button at index 1 is of type Call and does not support parameters" -> drop that button's value
-  //  #131008 "Button at index 0 of type Url requires a parameter"                -> add a value for that button
-  let data;
   let spare = null; // a value taken off a wrong button, moved to the button that needs it
   for (let attempt = 1; ; attempt += 1) {
     try {
-      data = await post(tc);
-      break;
+      return await post(tc);
     } catch (e) {
       const fixed = attempt < 3 ? fixButtonsFromError(tc.urlButtons, e, spare) : null;
       if (!fixed) throw e;
@@ -411,7 +453,73 @@ async function sendViaCloud({ phone91, restaurant, order, link, buttonText }, fe
       spare = fixed.spare || spare;
     }
   }
-  return { messageId: data.messages && data.messages[0] && data.messages[0].id };
+}
+
+/**
+ * Sends the owner's marketing template (Offers page) to one customer. No variables are needed
+ * for a template like krishna_merry; if the template has some, the saved slots fill them
+ * (customer name, restaurant, phone, menu link). A dynamic website button gets its {{1}}.
+ */
+async function sendMarketing({ phone91, name, restaurant }, fetchImpl = globalThis.fetch, config) {
+  const c = config || cloudConfig();
+  const m = c.marketing || marketingConfig();
+  if (!m.templateName) throw new Error('WhatsApp API: No offer template name set.');
+  const tpl = await fetchTemplate(c, m.templateName, m.templateLang, fetchImpl).catch(() => null);
+  const urlButtons = tpl && Array.isArray(tpl.buttons)
+    ? tpl.buttons.filter((b) => b.dynamic).map((b) => ({ index: b.index, source: 'fixed', fixed: marketingButtonValue(b.url, m.buttonValue) }))
+    : [{ index: 0, source: 'fixed', fixed: m.buttonValue || '?from=whatsapp' }]; // unknown layout: Meta's answer corrects it
+  const tc = { ...c, template: m.templateName, lang: m.templateLang, bodyParams: m.bodyParams, paramNames: m.paramNames, headerParam: m.headerParam, urlButtons };
+  const values = templateValues({ restaurant, order: { customerName: name || 'Sir' }, link: '' });
+  // Without the template (no WABA ID) a button that does not exist would be refused: retry once with none.
+  try {
+    const data = await postTemplate(c, tc, { phone91, values }, fetchImpl);
+    return { messageId: data.messages && data.messages[0] && data.messages[0].id };
+  } catch (e) {
+    if (!tpl && e.metaCode === 132000 && tc.urlButtons.length) {
+      const data = await postTemplate(c, { ...tc, urlButtons: [] }, { phone91, values }, fetchImpl);
+      return { messageId: data.messages && data.messages[0] && data.messages[0].id };
+    }
+    throw e;
+  }
+}
+
+/** Checks the offer template against Meta and says what it looks like. */
+async function checkMarketing(c, fetchImpl = globalThis.fetch) {
+  const m = c.marketing || marketingConfig();
+  const problems = [];
+  const out = { ok: false, template: null, problems, buttonUrls: [] };
+  if (!c.token || !c.phoneNumberId) problems.push('The WhatsApp Business API is not set up yet (Settings > WhatsApp bill: token and Phone number ID).');
+  if (!c.wabaId) problems.push('Add the WhatsApp Business Account ID in Settings so the template can be checked.');
+  if (problems.length) return out;
+  TEMPLATE_CACHE.clear();
+  let list;
+  try {
+    const r = await graph(c, `${encodeURIComponent(c.wabaId)}/message_templates?name=${encodeURIComponent(m.templateName)}&fields=name,status,language,category,components,parameter_format&limit=50`, { fetchImpl });
+    list = (r.data || []).map(analyseTemplate).filter((t) => t.name === m.templateName);
+  } catch (e) {
+    problems.push(`Could not read templates: ${e.message.replace(/^WhatsApp API: /, '')}`);
+    return out;
+  }
+  const t = list.find((x) => x.language === m.templateLang) || null;
+  out.template = t;
+  if (!t) {
+    problems.push(list.length ? `Template "${m.templateName}" exists in ${list.map((x) => x.language).join(', ')}, not "${m.templateLang}". Change the language code.` : `No template named "${m.templateName}" in this account.`);
+  } else {
+    if (t.status !== 'APPROVED') problems.push(`Template "${t.name}" is ${t.status}, not APPROVED yet. Meta must approve it before it can be sent.`);
+    if (t.category && t.category !== 'MARKETING') out.note = `This template's category is ${t.category}.`;
+    if (t.bodyVars.length !== m.bodyParams.length) problems.push(`The template has ${t.bodyVars.length} variable(s) in its text but ${m.bodyParams.length} are filled in.`);
+    if (['IMAGE', 'VIDEO', 'DOCUMENT', 'LOCATION'].includes(t.headerFormat)) problems.push(`The template header is a ${t.headerFormat.toLowerCase()}, which this app cannot send yet.`);
+    if (t.headerHasVar && m.headerParam === 'none') problems.push('The template header has a variable. Choose what goes in it.');
+    for (const b of t.buttons) {
+      if (b.type === 'PHONE_NUMBER' && !b.phone) problems.push(`Button "${b.text}" has no phone number.`);
+      if (b.dynamic) {
+        const v = marketingButtonValue(b.url, m.buttonValue);
+        out.buttonUrls.push({ text: b.text, url: b.url.replace(/\{\{\s*1\s*\}\}/, v), value: v });
+      }
+    }
+  }
+  out.ok = problems.length === 0;
+  return out;
 }
 
 /**
@@ -509,6 +617,7 @@ function analyseTemplate(t) {
     headerFormat: header ? String(header.format || '').toUpperCase() : '',
     headerText: (header && header.text) || '',
     headerHasVar: !!(header && vars(header.text).length),
+    footerText: (find('FOOTER') || {}).text || '',
     urlButtonIndex: urlButton,
     urlButton: urlButton >= 0 ? btns[urlButton].url : '',
     buttons: btns,
@@ -612,5 +721,5 @@ function checkReplyTemplate(list, t, label) {
 module.exports = {
   normalizeIndianMobile, newShareToken, isShareToken, billUrl, buildBillMessage, waLink,
   VALUE_KEYS, VALUE_LABELS, DEFAULT_BODY_PARAMS, DEFAULT_TEMPLATE, OLD_TEMPLATES, currencySafeParams, templateValues, cleanParam, encryptSecret, decryptSecret,
-  buildConfig, normalizeUrlButtons, replyTemplate, ownerAlertConfig, ownerAlertText, sendOwnerAlert, istDateTime, DEFAULT_OWNER_ALERT_PARAMS, replyKindFor, sendRatingReply, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, fetchTemplate, clearTemplateCache: () => TEMPLATE_CACHE.clear(), resolveUrlButtons, analyseTemplate, checkSetup,
+  buildConfig, normalizeUrlButtons, marketingConfig, marketingButtonValue, sendMarketing, checkMarketing, DEFAULT_MARKETING_TEMPLATE, replyTemplate, ownerAlertConfig, ownerAlertText, sendOwnerAlert, istDateTime, DEFAULT_OWNER_ALERT_PARAMS, replyKindFor, sendRatingReply, cloudConfig, loadConfig, buildTemplatePayload, sendViaCloud, fetchTemplate, clearTemplateCache: () => TEMPLATE_CACHE.clear(), resolveUrlButtons, analyseTemplate, checkSetup,
 };

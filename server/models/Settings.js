@@ -60,8 +60,19 @@ const settingsSchema = new mongoose.Schema(
         failures: { type: Boolean, default: true }, // also alert when a send fails
         push: { type: Boolean, default: true }, // also a phone notification (KD Staff app / installed web app)
       },
+      // Offer (marketing) template sent from the Offers page, e.g. krishna_merry.
+      marketing: {
+        templateName: { type: String, default: 'krishna_merry' },
+        templateLang: { type: String, default: 'en' },
+        bodyParams: { type: [String], default: undefined },
+        paramNames: { type: [String], default: undefined },
+        headerParam: { type: String, default: 'none' },
+        buttonValue: { type: String, default: '' }, // {{1}} of the website button; empty = automatic
+      },
       updatedAt: Date,
     },
+    // Customers (91XXXXXXXXXX) who replied STOP or asked not to get offers. Never sent marketing again.
+    marketingOptOut: { type: [String], default: [] },
     // Last owner alerts (newest first), so the owner can see what went out and what failed.
     ownerAlertLog: {
       type: [{ _id: false, at: Date, event: String, kind: String, ok: Boolean, orderId: String, orderNumber: String, customer: String, whatsapp: String, push: String, error: String }],

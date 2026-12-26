@@ -12,4 +12,5 @@ module.exports = {
   PushSubscription: require('./PushSubscription'),
   FcmDevice: require('./FcmDevice'),
   GameSession: require('./GameSession'),
+  OfferSend: require('./OfferSend'),
 };

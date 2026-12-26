@@ -257,8 +257,26 @@ const settings = {
       failures: z.boolean().optional(),
       push: z.boolean().optional(),
     }).optional(),
+    marketing: z.object({
+      templateName: z.string().trim().min(1).max(512).regex(/^[a-z0-9_]+$/, 'Template names use small letters, numbers and _ only'),
+      templateLang: z.string().trim().min(2).max(15).regex(/^[A-Za-z]{2,3}(_[A-Za-z]{2,4})?$/, 'Language code like en, en_US or hi'),
+      bodyParams: z.array(z.enum(WA_VALUES)).max(20).optional(),
+      paramNames: z.array(z.string().trim().regex(/^[a-z0-9_]{1,60}$/)).max(20).optional(),
+      headerParam: z.enum(['none', ...WA_VALUES]).optional(),
+      buttonValue: z.string().trim().max(200).regex(/^\S*$/, 'The button value cannot have spaces').optional(),
+    }).optional(),
   }),
   whatsappTest: z.object({ phone: z.string().trim().min(10).max(20) }),
 };
 
-module.exports = { objectId, idParams, auth, tables, categories, menu, orders, payments, reports, users, settings };
+const offerPhone = z.string().trim().min(10).max(20);
+const offers = {
+  test: z.object({ phone: offerPhone }),
+  send: z.object({
+    customers: z.array(z.object({ phone: offerPhone, name: z.string().trim().max(80).optional() })).min(1).max(10),
+    resend: z.boolean().optional(),
+  }),
+  optOut: z.object({ phone: offerPhone, optedOut: z.boolean() }),
+};
+
+module.exports = { objectId, idParams, auth, tables, categories, menu, orders, payments, reports, users, settings, offers };

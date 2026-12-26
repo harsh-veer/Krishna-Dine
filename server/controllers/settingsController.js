@@ -71,6 +71,7 @@ function waView(s, c) {
     apologyMax: c.apologyMax,
     ownerAlert: (({ phone91, ...a }) => a)(c.ownerAlert),
     ownerAlertLog: ((s && s.ownerAlertLog) || []).slice(0, 15),
+    marketing: c.marketing,
     envLocked: c.envLocked,
     apiVersion: c.apiVersion,
     valueOptions: wa.VALUE_KEYS.map((k) => ({ value: k, label: wa.VALUE_LABELS[k] })),
@@ -88,7 +89,7 @@ exports.updateWhatsApp = async (req, res) => {
   const s = await Settings.findOne({ key: 'restaurant' }).select('+whatsapp.accessToken');
   const b = req.body;
   const w = s.whatsapp || {};
-  for (const k of ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend', 'thanks', 'apology', 'ratingAuto', 'apologyMax', 'ownerAlert']) {
+  for (const k of ['mode', 'phoneNumberId', 'wabaId', 'templateName', 'templateLang', 'bodyParams', 'paramNames', 'headerParam', 'urlButtons', 'autoSend', 'thanks', 'apology', 'ratingAuto', 'apologyMax', 'ownerAlert', 'marketing']) {
     if (b[k] !== undefined) w[k] = b[k];
   }
   if (b.clearToken) {
@@ -103,9 +104,9 @@ exports.updateWhatsApp = async (req, res) => {
   }
   if (b.ownerAlert && b.ownerAlert.phone) b.ownerAlert.phone = wa.normalizeIndianMobile(b.ownerAlert.phone).slice(2);
   if (b.ownerAlert && b.ownerAlert.enabled && !b.ownerAlert.phone) throw ApiError.badRequest('Enter the mobile number that should get the owner alerts');
-  for (const k of ['thanks', 'apology', 'ownerAlert']) {
+  for (const k of ['thanks', 'apology', 'ownerAlert', 'marketing']) {
     const t = b[k];
-    if (t && t.paramNames && t.paramNames.length && t.paramNames.length !== t.bodyParams.length) throw ApiError.badRequest('Each template variable needs a value');
+    if (t && t.paramNames && t.paramNames.length && t.paramNames.length !== (t.bodyParams || []).length) throw ApiError.badRequest('Each template variable needs a value');
   }
   if (b.urlButtons !== undefined) w.buttonParam = 'none'; // the list replaces the old single setting
   w.updatedAt = new Date();

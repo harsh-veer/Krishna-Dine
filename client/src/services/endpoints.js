@@ -102,6 +102,15 @@ export const settingsApi = {
   testOwnerAlert: () => unwrap(api.post('/settings/whatsapp/owner-alert-test', {})),
 };
 
+// Offers through the WhatsApp Business API (owner only).
+export const offerApi = {
+  cloud: () => unwrap(api.get('/offers/cloud')),
+  check: () => unwrap(api.post('/offers/cloud/check', {})),
+  test: (phone) => unwrap(api.post('/offers/cloud/test', { phone })),
+  send: (customers, resend = false) => unwrap(api.post('/offers/cloud/send', { customers, resend }, { timeout: 120000 })),
+  optOut: (phone, optedOut) => unwrap(api.post('/offers/cloud/opt-out', { phone, optedOut })),
+};
+
 export const pushApi = {
   key: () => unwrap(api.get('/push/key')),
   subscribe: (sub) => unwrap(api.post('/push/subscribe', sub)),
