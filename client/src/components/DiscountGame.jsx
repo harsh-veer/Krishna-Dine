@@ -136,7 +136,7 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
 
   // ---- Christmas invitation
   if (!state && xmas) {
-    const p = { min: info.minDiscount || info.christmas?.minDiscount || 5, max: info.maxDiscount };
+    const p = { min: info.minDiscount || info.christmas?.minDiscount || 1, max: info.maxDiscount };
     return (
       <div className="card mt-4 overflow-hidden" data-testid="game-invite" data-theme="christmas">
         <div className="xmas-bg relative px-5 py-5 text-white">

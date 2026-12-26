@@ -14,7 +14,7 @@ const gameSessionSchema = new mongoose.Schema(
     turns: { type: Number, default: 0 },
     flips: { type: Number, default: 0 }, // also the write guard against double taps
     status: { type: String, enum: ['playing', 'won', 'lost'], default: 'playing' },
-    // 'christmas' = Santa's Christmas offer (festive cards, 5-10% gift); 'classic' = the everyday game (1-5%).
+    // 'christmas' = Santa's Christmas offer (festive cards, 1-10% gift); 'classic' = the everyday game (1-5%).
     theme: { type: String, enum: ['classic', 'christmas'], default: 'classic' },
     minDiscount: { type: Number, min: 0, max: 10, default: 0 }, // lowest gift for a win (Christmas offer)
     maxDiscount: { type: Number, min: 1, max: 10, required: true }, // owner's setting when the game started

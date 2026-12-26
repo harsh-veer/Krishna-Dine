@@ -20,9 +20,9 @@ const settingsSchema = new mongoose.Schema(
     gameEnabled: { type: Boolean, default: true },
     gameMaxDiscount: { type: Number, min: 1, max: 5, default: 5 },
     // Christmas Eve offer: while on, the game turns into Santa's game and a win gives
-    // christmasMinDiscount..christmasMaxDiscount percent off (5-10). Switches itself off at christmasEndsAt.
+    // christmasMinDiscount..christmasMaxDiscount percent off (1-10). Switches itself off at christmasEndsAt.
     christmasEnabled: { type: Boolean, default: false },
-    christmasMinDiscount: { type: Number, min: 1, max: 10, default: 5 },
+    christmasMinDiscount: { type: Number, min: 1, max: 10, default: 1 },
     christmasMaxDiscount: { type: Number, min: 1, max: 10, default: 10 },
     christmasEndsAt: { type: Date, default: null },
     vapidPublicKey: { type: String, default: '' },

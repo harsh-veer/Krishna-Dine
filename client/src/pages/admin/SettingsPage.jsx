@@ -21,8 +21,8 @@ const schema = z.object({
   gameEnabled: z.boolean(),
   gameMaxDiscount: z.coerce.number().int().min(1).max(5),
   christmasEnabled: z.boolean(),
-  christmasMinDiscount: z.coerce.number().int().min(5).max(10),
-  christmasMaxDiscount: z.coerce.number().int().min(5).max(10),
+  christmasMinDiscount: z.coerce.number().int().min(1).max(10),
+  christmasMaxDiscount: z.coerce.number().int().min(1).max(10),
   christmasEndsAt: z.string().optional(),
   invoiceFooter: z.string().trim().max(200),
   upiId: z.string().trim().max(60).refine((v) => !v || /^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(v), 'Enter a valid UPI ID like krishna@upi'),
@@ -36,7 +36,7 @@ function toLocalInput(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 // Defaults keep the form saving even against a server that has not been redeployed yet.
-const fromServer = (s) => ({ ...s, christmasEnabled: !!s.christmasEnabled, christmasMinDiscount: s.christmasMinDiscount || 5, christmasMaxDiscount: s.christmasMaxDiscount || 10, christmasEndsAt: toLocalInput(s.christmasEndsAt) });
+const fromServer = (s) => ({ ...s, christmasEnabled: !!s.christmasEnabled, christmasMinDiscount: s.christmasMinDiscount || 1, christmasMaxDiscount: s.christmasMaxDiscount || 10, christmasEndsAt: toLocalInput(s.christmasEndsAt) });
 const toServer = (v) => ({ ...v, christmasEndsAt: v.christmasEndsAt ? new Date(v.christmasEndsAt).toISOString() : null });
 
 export default function SettingsPage() {
@@ -99,7 +99,7 @@ export default function SettingsPage() {
           </div>
           <div className="card space-y-4 p-5" data-testid="xmas-settings">
             <h2 className="flex items-center gap-2 font-bold"><Gift className="h-5 w-5 text-[#c62828]" /> Christmas Eve offer <span aria-hidden="true">🎅</span></h2>
-            <p className="text-sm text-brand-900/60">While this is on, customers see a "Christmas Eve offer" tag on the menu and the game becomes Santa's game with Christmas cards. Winning it gives Santa's gift of 5% to 10% off that order's bill (fewer turns = bigger gift). Same rules as the normal game: one game per order, only before the bill is paid, and the server checks every move.</p>
+            <p className="text-sm text-brand-900/60">While this is on, customers see a "Christmas Eve offer" tag on the menu and the game becomes Santa's game with Christmas cards. Winning it gives Santa's gift of 1% to 10% off that order's bill (fewer turns = bigger gift; you choose the lowest and highest gift below). Same rules as the normal game: one game per order, only before the bill is paid, and the server checks every move.</p>
             <Controller name="christmasEnabled" control={control} render={({ field }) => <label className="flex items-center gap-2.5 text-sm font-semibold"><Toggle checked={field.value} onChange={field.onChange} label="Christmas Eve offer" /> Christmas offer is on</label>} />
             {settingsState.christmasEnabled === undefined && (
               <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-800" data-testid="xmas-old-server">
@@ -114,12 +114,12 @@ export default function SettingsPage() {
             <div className="grid grid-cols-2 gap-3">
               <Field label="Lowest gift" error={e.christmasMinDiscount?.message} hint="Any win gets at least this.">
                 <select className="input" {...register('christmasMinDiscount')} data-testid="xmas-min">
-                  {[5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
                 </select>
               </Field>
               <Field label="Highest gift" error={e.christmasMaxDiscount?.message} hint="The best players get this.">
                 <select className="input" {...register('christmasMaxDiscount')} data-testid="xmas-max">
-                  {[5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
                 </select>
               </Field>
             </div>

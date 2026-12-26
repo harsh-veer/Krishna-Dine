@@ -5,7 +5,7 @@
  * never more than the owner's maximum and never more than 5%.
  *
  * Christmas Eve offer: while the owner has it on, the same game is dealt with festive cards and a win
- * is "Santa's gift" of 5% to 10% off (owner sets the range). Same one-game-per-order and anti-cheat rules.
+ * is "Santa's gift" of 1% to 10% off (owner sets the range). Same one-game-per-order and anti-cheat rules.
  *
  * Anti-cheat: the shuffled layout stays on the server. The phone only sends "flip card N" and gets
  * that one card back, the server counts turns and time, and only the server writes the discount.
@@ -32,14 +32,18 @@ const TIERS = [
   { maxTurns: 15, rate: 2 },
   { maxTurns: Infinity, rate: 1 },
 ];
-// Christmas offer: Santa's gift for a win, before the owner's 5-10% range is applied.
+// Christmas offer: Santa's gift for a win, before the owner's 1-10% range is applied.
 const CHRISTMAS_TIERS = [
   { maxTurns: 8, rate: 10 },
   { maxTurns: 9, rate: 9 },
   { maxTurns: 10, rate: 8 },
-  { maxTurns: 12, rate: 7 },
-  { maxTurns: 14, rate: 6 },
-  { maxTurns: Infinity, rate: 5 },
+  { maxTurns: 11, rate: 7 },
+  { maxTurns: 12, rate: 6 },
+  { maxTurns: 13, rate: 5 },
+  { maxTurns: 14, rate: 4 },
+  { maxTurns: 15, rate: 3 },
+  { maxTurns: 16, rate: 2 },
+  { maxTurns: Infinity, rate: 1 },
 ];
 
 function clampMax(max, ceiling = NORMAL_MAX) {
@@ -64,7 +68,7 @@ function christmasOffer(settings, now = Date.now()) {
   const s = settings || {};
   const endsAt = s.christmasEndsAt ? new Date(s.christmasEndsAt) : null;
   const ended = !!endsAt && !Number.isNaN(endsAt.getTime()) && now >= endsAt.getTime();
-  let min = clampMax(s.christmasMinDiscount || 5, MAX_DISCOUNT_RATE);
+  let min = clampMax(s.christmasMinDiscount || 1, MAX_DISCOUNT_RATE);
   let max = clampMax(s.christmasMaxDiscount || 10, MAX_DISCOUNT_RATE);
   if (min > max) [min, max] = [max, min];
   return { active: !!s.christmasEnabled && !ended, minDiscount: min, maxDiscount: max, endsAt: endsAt && !Number.isNaN(endsAt.getTime()) ? endsAt.toISOString() : null };

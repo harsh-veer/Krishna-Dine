@@ -1,6 +1,6 @@
 /* Christmas Eve offer, browser check with a mocked API (only Vite :5173 needed). The mock uses the real
    server rules (gameService.christmasOffer / applyFlip / publicState / newDeck) and real bill maths.
-   Covers: menu offer tag, Santa invite, Christmas cards, Santa's 5-10% gift on the bill, Hindi timeout,
+   Covers: menu offer tag, Santa invite, Christmas cards, Santa's 1-10% gift on the bill, Hindi timeout,
    staff views (badge, bill line, invoice) and the owner's on/off switch.
    Usage: node e2e/christmas-offer.cjs [outDir] */
 const { chromium } = require('playwright');
@@ -23,7 +23,7 @@ function makeOrder(id) {
 }
 const orders = { o1: makeOrder('o1'), o2: makeOrder('o2') };
 const sessions = {};
-const settings = { restaurantName: restaurant.name, brandName: 'Krishna Dine', address: restaurant.address, phone: restaurant.phone, serviceChargeEnabled: false, serviceChargeRate: 0, roundTotal: true, invoiceFooter: restaurant.invoiceFooter, upiId: 'krishna@sbi', gameEnabled: true, gameMaxDiscount: 5, christmasEnabled: true, christmasMinDiscount: 5, christmasMaxDiscount: 10, christmasEndsAt: null };
+const settings = { restaurantName: restaurant.name, brandName: 'Krishna Dine', address: restaurant.address, phone: restaurant.phone, serviceChargeEnabled: false, serviceChargeRate: 0, roundTotal: true, invoiceFooter: restaurant.invoiceFooter, upiId: 'krishna@sbi', gameEnabled: true, gameMaxDiscount: 5, christmasEnabled: true, christmasMinDiscount: 1, christmasMaxDiscount: 10, christmasEndsAt: null };
 const table = { id: 't4', tableNumber: '04', tableName: 'Table 4', qrToken: 'tok' };
 const menu = { categories: [{ id: 'c1', name: 'Main Course', description: '', displayOrder: 1, isActive: true }], items: items.map((i) => ({ id: i.menuItem, name: i.name, description: '', price: i.price, category: 'c1', isVegetarian: true, isAvailable: true, preparationTime: 15, options: [] })) };
 const withActive = (s) => ({ ...s, christmasActive: game.christmasOffer(s).active });
@@ -84,14 +84,14 @@ let flipCalls = 0;
   await p.goto(`${BASE}/menu/tok`);
   await p.waitForSelector('[data-testid=xmas-banner]');
   const banner = await p.textContent('[data-testid=xmas-banner]');
-  ok(banner.includes('Christmas Eve offer') && /5.10%/.test(banner), 'menu shows the Christmas Eve offer tag with 5-10%');
+  ok(banner.includes('Christmas Eve offer') && /1.10%/.test(banner), 'menu shows the Christmas Eve offer tag with 1-10%');
   await p.screenshot({ path: path.join(out, 'xmas-1-menu-tag.png') });
 
   // ---- Santa invite, play to a win
   await p.goto(`${BASE}/order/o1?t=tok.o1&placed=1`);
   await p.waitForSelector('[data-testid=game-invite][data-theme=christmas]');
   const invite = await p.textContent('[data-testid=game-invite]');
-  ok(invite.includes('Christmas Eve offer') && invite.includes('Santa') && /5.10% off/.test(invite), 'Santa invite with the offer tag');
+  ok(invite.includes('Christmas Eve offer') && invite.includes('Santa') && /1.10% off/.test(invite), 'Santa invite with the offer tag');
   await p.locator('[data-testid=game-invite]').scrollIntoViewIfNeeded();
   await p.screenshot({ path: path.join(out, 'xmas-2-invite.png') });
 
@@ -136,7 +136,7 @@ let flipCalls = 0;
   }
   await p.waitForSelector('[data-testid=game-won]');
   const s = sessions.o1;
-  ok(s.status === 'won' && s.discountRate >= 5 && s.discountRate <= 10, `Santa gift ${s.discountRate}% in ${s.turns} turns`);
+  ok(s.status === 'won' && s.discountRate >= 1 && s.discountRate <= 10, `Santa gift ${s.discountRate}% in ${s.turns} turns`);
   await p.waitForSelector('[data-testid=santa-gift]');
   await p.waitForTimeout(1600); // gift box opens
   ok((await p.textContent('[data-testid=santa-gift-rate]')).includes(`${s.discountRate}% OFF`), 'Santa hands over the gift box with the discount');
@@ -201,11 +201,15 @@ let flipCalls = 0;
   await st.goto(`${BASE}/admin/settings`);
   await st.waitForSelector('[data-testid=xmas-settings]');
   ok((await st.textContent('[data-testid=xmas-status]')).includes('Live now'), 'owner sees the offer is live');
-  await st.selectOption('[data-testid=xmas-min]', '6');
+  const minOpts = await st.$$eval('[data-testid=xmas-min] option', (o) => o.map((x) => x.value).join(','));
+  const maxOpts = await st.$$eval('[data-testid=xmas-max] option', (o) => o.map((x) => x.value).join(','));
+  ok(minOpts === '1,2,3,4,5,6,7,8,9,10' && maxOpts === minOpts, `gift choices are 1% to 10% (${minOpts})`);
+  ok(await st.inputValue('[data-testid=xmas-min]') === '1', 'lowest gift shows 1%');
+  await st.selectOption('[data-testid=xmas-min]', '2');
   await st.getByRole('button', { name: '25 Dec night' }).click();
   await st.getByRole('button', { name: 'Save changes' }).click();
   await st.waitForTimeout(600);
-  ok(settings.christmasMinDiscount === 6 && settings.christmasMaxDiscount === 10 && new Date(settings.christmasEndsAt).getDate() === 25, `owner set lowest gift 6% and auto end ${settings.christmasEndsAt}`);
+  ok(settings.christmasMinDiscount === 2 && settings.christmasMaxDiscount === 10 && new Date(settings.christmasEndsAt).getDate() === 25, `owner set lowest gift 2% and auto end ${settings.christmasEndsAt}`);
   await st.waitForTimeout(3500); // let the save toast go
   await st.addStyleTag({ content: '.fixed { display: none !important; }' }); // floating alert pills cover the card
   await st.locator('[data-testid=xmas-settings]').screenshot({ path: path.join(out, 'xmas-10-settings.png') });

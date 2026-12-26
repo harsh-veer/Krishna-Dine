@@ -18,7 +18,7 @@ const pick = (s) => ({
   gameEnabled: s.gameEnabled !== false,
   gameMaxDiscount: s.gameMaxDiscount || 5,
   christmasEnabled: !!s.christmasEnabled,
-  christmasMinDiscount: s.christmasMinDiscount || 5,
+  christmasMinDiscount: s.christmasMinDiscount || 1,
   christmasMaxDiscount: s.christmasMaxDiscount || 10,
   christmasEndsAt: s.christmasEndsAt ? new Date(s.christmasEndsAt).toISOString() : null,
   christmasActive: christmasOffer(s).active,
@@ -39,8 +39,8 @@ exports.get = async (_req, res) => {
 exports.update = async (req, res) => {
   const s = await Settings.get();
   Object.assign(s, req.body);
-  // Keep the Christmas range the right way round (5-10, lowest first).
-  if ((s.christmasMinDiscount || 5) > (s.christmasMaxDiscount || 10)) [s.christmasMinDiscount, s.christmasMaxDiscount] = [s.christmasMaxDiscount, s.christmasMinDiscount];
+  // Keep the Christmas range the right way round (1-10, lowest first).
+  if ((s.christmasMinDiscount || 1) > (s.christmasMaxDiscount || 10)) [s.christmasMinDiscount, s.christmasMaxDiscount] = [s.christmasMaxDiscount, s.christmasMinDiscount];
   await s.save();
   res.json({ success: true, data: pick(s) });
 };

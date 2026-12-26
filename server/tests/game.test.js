@@ -293,7 +293,7 @@ test('discount can never be applied twice', async () => {
   assert.equal(db.orders.get(id).discountRate, 3);
 });
 
-// ---- Christmas Eve offer (Santa's gift, 5-10%)
+// ---- Christmas Eve offer (Santa's gift, 1-10%)
 test('christmas offer: on/off, end time and range', () => {
   assert.equal(game.christmasOffer({}).active, false);
   const on = game.christmasOffer({ christmasEnabled: true, christmasMinDiscount: 5, christmasMaxDiscount: 10 });
@@ -305,17 +305,25 @@ test('christmas offer: on/off, end time and range', () => {
   const swapped = game.christmasOffer({ christmasEnabled: true, christmasMinDiscount: 9, christmasMaxDiscount: 6 });
   assert.deepEqual([swapped.minDiscount, swapped.maxDiscount], [6, 9]);
   assert.equal(game.christmasOffer({ christmasEnabled: true, christmasMaxDiscount: 40 }).maxDiscount, 10);
+  const low = game.christmasOffer({ christmasEnabled: true, christmasMinDiscount: 1, christmasMaxDiscount: 10 });
+  assert.deepEqual([low.minDiscount, low.maxDiscount], [1, 10]);
+  assert.equal(game.christmasOffer({ christmasEnabled: true }).minDiscount, 1);
 });
 
-test('christmas gift is 5-10% for a win and never outside the owner range', () => {
-  const x = (turns, max = 10, min = 5) => game.discountFor(turns, max, { theme: 'christmas', minDiscount: min });
+test('christmas gift is 1-10% for a win and never outside the owner range', () => {
+  const x = (turns, max = 10, min = 1) => game.discountFor(turns, max, { theme: 'christmas', minDiscount: min });
   assert.equal(x(6), 10);
   assert.equal(x(8), 10);
   assert.equal(x(9), 9);
   assert.equal(x(10), 8);
-  assert.equal(x(12), 7);
-  assert.equal(x(14), 6);
-  assert.equal(x(40), 5);
+  assert.equal(x(11), 7);
+  assert.equal(x(12), 6);
+  assert.equal(x(13), 5);
+  assert.equal(x(14), 4);
+  assert.equal(x(15), 3);
+  assert.equal(x(16), 2);
+  assert.equal(x(40), 1);
+  assert.equal(x(40, 10, 5), 5);
   assert.equal(x(6, 8), 8);
   assert.equal(x(40, 10, 7), 7);
   assert.equal(x(6, 99), 10);
