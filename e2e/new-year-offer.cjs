@@ -159,6 +159,12 @@ let flipCalls = 0;
   await h.goto(`${BASE}/order/o2?t=tok.o2`);
   await h.evaluate(() => localStorage.setItem('kd_lang', JSON.stringify('hi')));
   await h.reload();
+  await h.goto(`${BASE}/menu/tok`);
+  await h.waitForSelector('[data-testid=ny-banner]');
+  ok((await h.textContent('[data-testid=ny-banner]')).includes('नया साल 2027'), 'menu banner in Hindi');
+  await h.waitForTimeout(1500); // let the menu fade in
+  await h.screenshot({ path: path.join(out, 'ny-0-menu-banner-hindi.png') });
+  await h.goto(`${BASE}/order/o2?t=tok.o2`);
   await h.waitForSelector('[data-testid=game-invite]');
   ok((await h.textContent('[data-testid=game-invite]')).includes('नया साल 2027') && (await h.textContent('[data-testid=game-invite]')).includes('10% तक'), 'New Year invite in Hindi says 10% तक');
   await h.locator('[data-testid=game-invite]').scrollIntoViewIfNeeded();

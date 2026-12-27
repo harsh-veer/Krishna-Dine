@@ -52,7 +52,8 @@ const FESTIVE = {
   },
 };
 
-const MISS_SHOW_MS = 750;
+const MISS_SHOW_MS = 450; // how long two wrong cards stay up
+const omit = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(Number(k))));
 
 /**
  * "Match the dishes": a one-time memory game shown on the order page after ordering.
@@ -67,11 +68,16 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
   const clockOffset = useRef(0);
-  const hideTimer = useRef(null);
+  const hideTimers = useRef([]);
+  const stateRef = useRef(null); // latest server state, for queued taps
+  const queue = useRef([]); // taps waiting for the server, in order
+  const running = useRef(false);
+  const [pending, setPending] = useState([]); // cards tapped, answer not back yet
 
   const takeState = useCallback((s) => {
     if (!s) return;
     clockOffset.current = new Date(s.serverNow).getTime() - Date.now();
+    stateRef.current = s;
     setState(s);
     if (s.open) setShown({ [s.open.index]: s.open.key });
   }, []);
@@ -89,7 +95,7 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
   useEffect(() => {
     load();
     return () => {
-      clearTimeout(hideTimer.current);
+      hideTimers.current.forEach(clearTimeout);
     };
   }, [load]);
 
@@ -124,29 +130,49 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
     }
   };
 
-  const flip = async (index) => {
-    if (busy || !playing || remainingMs <= 0) return;
-    if (state.cards[index] || state.open?.index === index) return;
-    const openNow = state.open ? { [state.open.index]: state.open.key } : {};
-    clearTimeout(hideTimer.current);
-    setBusy(true);
-    setError('');
-    try {
-      const res = await publicApi.gameFlip(order.id, token, index);
-      const face = Object.fromEntries(res.reveal.map((c) => [c.index, c.key]));
-      clockOffset.current = new Date(res.state.serverNow).getTime() - Date.now();
-      setState(res.state);
-      if (res.outcome === 'open') setShown({ ...face });
-      else if (res.outcome === 'miss') {
-        setShown({ ...openNow, ...face });
-        hideTimer.current = setTimeout(() => setShown({}), MISS_SHOW_MS);
-      } else setShown({});
-      if (res.outcome === 'won' && res.state.applied) onOrderChanged?.();
-    } catch (e) {
-      setError(errorMessage(e) || t('game.error'));
-    } finally {
-      setBusy(false);
+  // Taps are answered by the server one at a time (it alone knows the cards), but the phone never
+  // makes the customer wait to tap: a tap turns the card at once and queues; the face shows when the
+  // server answers. At most the two cards of one turn wait at a time.
+  const runQueue = async () => {
+    if (running.current) return;
+    running.current = true;
+    while (queue.current.length) {
+      const index = queue.current[0];
+      const cur = stateRef.current;
+      const openNow = cur?.open ? { [cur.open.index]: cur.open.key } : {};
+      try {
+        const res = await publicApi.gameFlip(order.id, token, index);
+        const face = Object.fromEntries(res.reveal.map((c) => [c.index, c.key]));
+        const involved = [...Object.keys(openNow), ...Object.keys(face)].map(Number);
+        clockOffset.current = new Date(res.state.serverNow).getTime() - Date.now();
+        stateRef.current = res.state;
+        setState(res.state);
+        if (res.outcome === 'open') setShown((p) => ({ ...p, ...face }));
+        else if (res.outcome === 'miss') {
+          setShown((p) => ({ ...p, ...openNow, ...face }));
+          hideTimers.current.push(setTimeout(() => setShown((p) => omit(p, involved)), MISS_SHOW_MS));
+        } else setShown((p) => omit(p, involved));
+        if (res.outcome === 'won' && res.state.applied) onOrderChanged?.();
+        if (res.state.status !== 'playing') queue.current = [index];
+      } catch (e) {
+        setError(errorMessage(e) || t('game.error'));
+        queue.current = [index]; // drop the rest; the customer taps again
+      }
+      queue.current.shift();
+      setPending([...queue.current]);
     }
+    running.current = false;
+  };
+
+  const flip = (index) => {
+    const cur = stateRef.current;
+    if (!cur || cur.status !== 'playing' || remainingMs <= 0) return;
+    if (cur.cards[index] || cur.open?.index === index || queue.current.includes(index)) return;
+    if (queue.current.length >= 2) return;
+    setError('');
+    queue.current.push(index);
+    setPending([...queue.current]);
+    runQueue();
   };
 
   if (!info || (!info.enabled && !state)) return null;
@@ -281,6 +307,7 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
           {state.cards.map((matchedKey, i) => {
             const key = matchedKey || shown[i];
             const up = !!key;
+            const waiting = !up && pending.includes(i);
             const isMatched = !!matchedKey && playing;
             return (
               <button
@@ -288,12 +315,12 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
                 type="button"
                 className="game-card aspect-[3/4] w-full disabled:cursor-default"
                 onClick={() => flip(i)}
-                disabled={!playing || !!matchedKey}
+                disabled={!playing || !!matchedKey || waiting}
                 aria-label={up ? cardName(key) : `Card ${i + 1}`}
                 data-testid={`game-card-${i}`}
                 data-face={key || ''}
               >
-                <span className={`game-card-inner ${up ? 'is-up' : ''} ${isMatched ? 'is-matched' : ''}`}>
+                <span className={`game-card-inner ${up ? 'is-up' : ''} ${waiting ? 'is-waiting' : ''} ${isMatched ? 'is-matched' : ''}`}>
                   {fest ? (
                     <span className={`game-card-face border-2 ${fest.back} shadow-soft`}>
                       <span className="text-2xl" aria-hidden="true">{fest.backIcon}</span>
