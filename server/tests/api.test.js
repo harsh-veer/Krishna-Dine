@@ -146,6 +146,12 @@ test('full acceptance workflow over HTTP + Socket.IO', async () => {
     idempotencyKey: 'test-key-123456',
     items: [{ menuItemId: a.id, quantity: 2, price: 1 }, { menuItemId: b.id, quantity: 1 }],
   };
+  // QR orders must carry a mobile number.
+  const { customerPhone: _omit, ...noPhone } = orderBody;
+  const missing = await api('POST', '/orders', { body: { ...noPhone, idempotencyKey: 'test-key-nophone1' } });
+  assert.equal(missing.status, 400, 'order without a mobile number is refused');
+  const blank = await api('POST', '/orders', { body: { ...noPhone, customerPhone: '  ', idempotencyKey: 'test-key-nophone2' } });
+  assert.equal(blank.status, 400, 'blank mobile number is refused');
   const placed = await api('POST', '/orders', { body: orderBody });
   assert.equal(placed.status, 201, JSON.stringify(placed.data));
   const order = placed.data.data.order;
@@ -245,17 +251,17 @@ test('ordering is blocked for disabled tables, regenerated QR codes and sold-out
   assert.equal((await api('GET', `/public/tables/${t.uniqueQrToken}`)).status, 404);
 
   await api('PUT', `/tables/${t.id}`, { token: adminToken, body: { isActive: false } });
-  const r = await api('POST', '/orders', { body: { qrToken: regen.data.data.uniqueQrToken, customerName: 'X', items: [{ menuItemId: item.id, quantity: 1 }] } });
+  const r = await api('POST', '/orders', { body: { qrToken: regen.data.data.uniqueQrToken, customerName: 'X', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } });
   assert.equal(r.status, 410);
   await api('PUT', `/tables/${t.id}`, { token: adminToken, body: { isActive: true } });
 
   assert.equal((await api('PATCH', `/menu/${item.id}/availability`, { token: kitchenToken, body: { isAvailable: false } })).status, 200);
-  const r2 = await api('POST', '/orders', { body: { qrToken: regen.data.data.uniqueQrToken, customerName: 'X', items: [{ menuItemId: item.id, quantity: 1 }] } });
+  const r2 = await api('POST', '/orders', { body: { qrToken: regen.data.data.uniqueQrToken, customerName: 'X', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } });
   assert.equal(r2.status, 409);
   await api('PATCH', `/menu/${item.id}/availability`, { token: kitchenToken, body: { isAvailable: true } });
 
   // Cancellation requires a reason and notifies.
-  const placed = await api('POST', '/orders', { body: { qrToken: regen.data.data.uniqueQrToken, customerName: 'Y', items: [{ menuItemId: item.id, quantity: 1 }] } });
+  const placed = await api('POST', '/orders', { body: { qrToken: regen.data.data.uniqueQrToken, customerName: 'Y', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } });
   assert.equal(placed.status, 201);
   const id = placed.data.data.order.id;
   assert.equal((await api('PATCH', `/orders/${id}/status`, { token: kitchenToken, body: { status: 'cancelled' } })).status, 400);
@@ -268,7 +274,7 @@ test('menu snapshot: editing a price does not change past orders', async () => {
   const tables = (await api('GET', '/tables', { token: adminToken })).data.data;
   const t = tables.find((x) => x.tableNumber === '01');
   const item = (await api('GET', '/menu')).data.data.items[5];
-  const placed = await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Snap', items: [{ menuItemId: item.id, quantity: 1 }] } });
+  const placed = await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Snap', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } });
   await api('PUT', `/menu/${item.id}`, { token: adminToken, body: { price: item.price + 100 } });
   const o = await api('GET', `/orders/${placed.data.data.order.id}`, { token: adminToken });
   assert.equal(o.data.data.items[0].price, item.price);
@@ -281,7 +287,7 @@ test('sockets: invalid staff token is refused, guests cannot receive kitchen eve
   guest.on('new-order', () => { leaked = true; });
   const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.tableNumber === '02');
   const item = (await api('GET', '/menu')).data.data.items[0];
-  await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Z', items: [{ menuItemId: item.id, quantity: 1 }] } });
+  await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Z', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } });
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(leaked, false);
 });
@@ -289,7 +295,7 @@ test('sockets: invalid staff token is refused, guests cannot receive kitchen eve
 test('order deletion: admin only, finished orders only, payments removed, old-order purge', async () => {
   const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.tableNumber === '03');
   const item = (await api('GET', '/menu')).data.data.items[1];
-  const place = async () => (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Del', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data.order.id;
+  const place = async () => (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Del', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data.order.id;
   const open = await place();
   const cancelled = await place();
   const done = await place();
@@ -346,7 +352,7 @@ test('item options: sizes and extras are priced on the server and snapshotted', 
   assert.equal(upd.data.data.price, 100, 'base price becomes the cheapest size');
   assert.equal(upd.data.data.nameHi, 'पनीर');
 
-  const place = (line) => api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Opt', items: [{ menuItemId: item.id, quantity: 2, ...line }] } });
+  const place = (line) => api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Opt', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 2, ...line }] } });
   assert.equal((await place({})).status, 400, 'a size is required');
   assert.equal((await place({ size: 'Jumbo' })).status, 400, 'unknown size');
   assert.equal((await place({ size: 'Full', addons: ['Gold leaf'] })).status, 400, 'unknown extra');
@@ -360,7 +366,7 @@ test('item options: sizes and extras are priced on the server and snapshotted', 
 
   // Same dish in two sizes stays as two lines.
   const two = await api('POST', '/orders', {
-    body: { qrToken: t.uniqueQrToken, customerName: 'Opt', items: [{ menuItemId: item.id, quantity: 1, size: 'Half' }, { menuItemId: item.id, quantity: 1, size: 'Full' }] },
+    body: { qrToken: t.uniqueQrToken, customerName: 'Opt', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1, size: 'Half' }, { menuItemId: item.id, quantity: 1, size: 'Full' }] },
   });
   assert.equal(two.data.data.order.items.length, 2);
 });
@@ -368,7 +374,7 @@ test('item options: sizes and extras are priced on the server and snapshotted', 
 test('feedback: only the owner, only after served, only once', async () => {
   const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.tableNumber === '03');
   const item = (await api('GET', '/menu')).data.data.items[7];
-  const placed = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Fb', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data;
+  const placed = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Fb', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data;
   const id = placed.order.id;
   const rate = (token, body) => api('POST', `/orders/${id}/feedback`, { body, headers: token ? { 'X-Order-Token': token } : {} });
 
@@ -441,7 +447,7 @@ test('push alerts: staff can fetch the key and register a device; customers cann
   // Placing an order must still work (push delivery failures are swallowed).
   const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.tableNumber === '03');
   const item = (await api('GET', '/menu')).data.data.items[8];
-  const placed = await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Push', items: [{ menuItemId: item.id, quantity: 1 }] } });
+  const placed = await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Push', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } });
   assert.equal(placed.status, 201);
   assert.equal((await api('POST', '/push/unsubscribe', { token: kitchenToken, body: { endpoint: sub.endpoint } })).status, 200);
 });
@@ -553,7 +559,7 @@ test('food rating from the bill link: once, pushed live to kitchen and admin, li
   const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.isActive);
   const menu = (await api('GET', '/menu')).data.data.items;
   const item = menu.find((i) => !(i.sizes && i.sizes.length) && i.isAvailable) || menu[0];
-  const placed = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Rater', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data;
+  const placed = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Rater', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data;
   const id = placed.order.id;
   const H = { 'X-Order-Token': placed.trackingToken };
 
@@ -601,7 +607,7 @@ test('customer game: token needed, server keeps the cards, one play, discount la
   const t = (await api('GET', '/tables', { token: adminToken })).data.data.find((x) => x.isActive);
   const menu = (await api('GET', '/menu')).data.data.items;
   const item = menu.find((i) => !(i.sizes && i.sizes.length) && i.isAvailable) || menu[0];
-  const placed = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Gamer', items: [{ menuItemId: item.id, quantity: 4 }] } })).data.data;
+  const placed = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Gamer', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 4 }] } })).data.data;
   const id = placed.order.id;
   const H = { 'X-Order-Token': placed.trackingToken };
   const before = placed.order.totalAmount;
@@ -655,7 +661,7 @@ test('customer game: token needed, server keeps the cards, one play, discount la
   assert.equal(bill.order.totalAmount, staff.totalAmount);
 
   // A second order that is billed before playing cannot start a game.
-  const p2 = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Late', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data;
+  const p2 = (await api('POST', '/orders', { body: { qrToken: t.uniqueQrToken, customerName: 'Late', customerPhone: '9876543210', items: [{ menuItemId: item.id, quantity: 1 }] } })).data.data;
   await api('POST', `/orders/${p2.order.id}/bill`, { token: adminToken, body: {} });
   assert.equal((await api('POST', `/orders/${p2.order.id}/game/start`, { headers: { 'X-Order-Token': p2.trackingToken } })).status, 409);
 

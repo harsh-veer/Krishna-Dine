@@ -110,12 +110,12 @@ const orders = {
   create: z.object({
     qrToken: z.string().trim().min(10).max(64).regex(/^[A-Za-z0-9_-]+$/, 'Invalid QR code'),
     customerName: trimmed(60).min(1, 'Please enter your name'),
+    // QR (customer) orders must carry a mobile number. Staff orders (adminCreate) keep it optional.
     customerPhone: z
-      .string()
+      .string({ error: 'Please enter your mobile number' })
       .trim()
-      .optional()
-      .default('')
       .transform((v) => v.replace(/[\s-]/g, ''))
+      .refine((v) => v !== '', 'Please enter your mobile number')
       .refine((v) => v === '' || /^(\+91)?[6-9]\d{9}$/.test(v), 'Enter a valid 10-digit Indian mobile number'),
     specialInstructions: trimmed(500).optional().default(''),
     idempotencyKey: z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),

@@ -21,6 +21,7 @@ const makeSchema = (t) =>
       .string()
       .trim()
       .transform((v) => v.replace(/[\s-]/g, ''))
+      .refine((v) => v !== '', t('cart.phoneRequired'))
       .refine((v) => v === '' || /^(\+91)?[6-9]\d{9}$/.test(v), t('cart.phoneInvalid')),
   });
 
