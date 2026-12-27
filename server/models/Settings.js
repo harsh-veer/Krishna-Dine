@@ -25,6 +25,11 @@ const settingsSchema = new mongoose.Schema(
     christmasMinDiscount: { type: Number, min: 1, max: 10, default: 1 },
     christmasMaxDiscount: { type: Number, min: 1, max: 10, default: 10 },
     christmasEndsAt: { type: Date, default: null },
+    // New Year 2027 offer: same idea with New Year party cards. If both offers are on, this one wins.
+    newYearEnabled: { type: Boolean, default: false },
+    newYearMinDiscount: { type: Number, min: 1, max: 10, default: 1 },
+    newYearMaxDiscount: { type: Number, min: 1, max: 10, default: 10 },
+    newYearEndsAt: { type: Date, default: null },
     vapidPublicKey: { type: String, default: '' },
     vapidPrivateKey: { type: String, default: '', select: false },
     // WhatsApp Business Cloud API (owner sets this in Settings; env vars can override the secrets).

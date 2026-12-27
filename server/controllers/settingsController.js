@@ -3,7 +3,7 @@ const { Settings } = require('../models');
 const wa = require('../services/whatsappService');
 const ApiError = require('../utils/ApiError');
 const { env } = require('../config/env');
-const { christmasOffer } = require('../services/gameService');
+const { christmasOffer, newYearOffer } = require('../services/gameService');
 
 const pick = (s) => ({
   restaurantName: s.restaurantName,
@@ -22,13 +22,18 @@ const pick = (s) => ({
   christmasMaxDiscount: s.christmasMaxDiscount || 10,
   christmasEndsAt: s.christmasEndsAt ? new Date(s.christmasEndsAt).toISOString() : null,
   christmasActive: christmasOffer(s).active,
+  newYearEnabled: !!s.newYearEnabled,
+  newYearMinDiscount: s.newYearMinDiscount || 1,
+  newYearMaxDiscount: s.newYearMaxDiscount || 10,
+  newYearEndsAt: s.newYearEndsAt ? new Date(s.newYearEndsAt).toISOString() : null,
+  newYearActive: newYearOffer(s).active,
 });
 
 exports.publicSettings = async (_req, res) => {
   const s = await Settings.get();
   res.json({
     success: true,
-    data: { restaurantName: s.restaurantName, brandName: s.brandName, address: s.address, phone: s.phone, serviceChargeRate: s.serviceChargeEnabled ? s.serviceChargeRate : 0, gameEnabled: s.gameEnabled !== false, gameMaxDiscount: s.gameMaxDiscount || 5, christmasOffer: christmasOffer(s) },
+    data: { restaurantName: s.restaurantName, brandName: s.brandName, address: s.address, phone: s.phone, serviceChargeRate: s.serviceChargeEnabled ? s.serviceChargeRate : 0, gameEnabled: s.gameEnabled !== false, gameMaxDiscount: s.gameMaxDiscount || 5, christmasOffer: christmasOffer(s), newYearOffer: newYearOffer(s) },
   });
 };
 
@@ -41,6 +46,7 @@ exports.update = async (req, res) => {
   Object.assign(s, req.body);
   // Keep the Christmas range the right way round (1-10, lowest first).
   if ((s.christmasMinDiscount || 1) > (s.christmasMaxDiscount || 10)) [s.christmasMinDiscount, s.christmasMaxDiscount] = [s.christmasMaxDiscount, s.christmasMinDiscount];
+  if ((s.newYearMinDiscount || 1) > (s.newYearMaxDiscount || 10)) [s.newYearMinDiscount, s.newYearMaxDiscount] = [s.newYearMaxDiscount, s.newYearMinDiscount];
   await s.save();
   res.json({ success: true, data: pick(s) });
 };

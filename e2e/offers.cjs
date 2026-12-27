@@ -67,7 +67,7 @@ let me = owner;
   ok(pages.includes(1) && pages.includes(2), 'loads every page of orders');
 
   const text = await p.getByTestId('offer-text').inputValue();
-  ok(text.startsWith('🎄 *Krishna Hotel & Restaurant, Akbarpur*'), 'ready-made message names the hotel first');
+  ok(text.startsWith('🎆 *Krishna Hotel & Restaurant, Akbarpur*') && text.includes('New Year 2027'), 'ready-made New Year message comes first and names the hotel first');
   ok(text.includes('{{menu_link}}') && text.includes('{{name}}'), 'message has name and menu link');
   ok((await p.getByTestId('offer-menu-link').inputValue()) === 'https://krishna-dine.vercel.app/view-menu', 'menu link defaults to the live view-menu page');
   const preview = await p.getByTestId('offer-preview').innerText();
@@ -88,7 +88,7 @@ let me = owner;
   const wa = new URL(popup.url());
   ok(wa.hostname === 'wa.me' && wa.pathname === '/919876543210', 'opens WhatsApp chat with +91 number');
   const msg = wa.searchParams.get('text');
-  ok(msg.startsWith('🎄 *Krishna Hotel & Restaurant, Akbarpur*') && msg.includes('Namaste Ravi ji!') && msg.includes('/view-menu'), 'WhatsApp message is personal and has the menu link');
+  ok(msg.startsWith('🎆 *Krishna Hotel & Restaurant, Akbarpur*') && msg.includes('Namaste Ravi ji!') && msg.includes('/view-menu'), 'WhatsApp message is personal and has the menu link');
   await popup.close();
   await p.waitForTimeout(700);
   ok((await p.getByRole('tab', { name: /Sent/ }).innerText()).includes('1'), 'customer moved to Sent');
@@ -112,7 +112,7 @@ let me = owner;
   ok(clip2.includes('Namaste ji!'), 'Copy message without a customer reads "Namaste ji!"');
 
   // Hindi template + edit + persistence
-  await p.getByRole('tab', { name: /हिंदी/ }).click();
+  await p.getByRole('tab', { name: /क्रिसमस/ }).click();
   ok((await p.getByTestId('offer-text').inputValue()).startsWith('🎄 *कृष्णा होटल एंड रेस्टोरेंट, अकबरपुर*'), 'Hindi message names the hotel first');
   ok((await p.getByRole('tab', { name: /Sent/ }).innerText()).includes('0'), 'sent marks are per message');
   await p.getByTestId('offer-text').fill('*Krishna Hotel & Restaurant, Akbarpur*\nNew Year special for {{name}} ji: {{menu_link}}');
@@ -120,7 +120,7 @@ let me = owner;
   await p.reload();
   await p.getByTestId('offer-customer-list').waitFor();
   ok((await p.getByTestId('offer-text').inputValue()).includes('New Year special'), 'edited message kept after reload');
-  await p.getByRole('tab', { name: /English/ }).click();
+  await p.getByRole('tab', { name: /New Year 2027 offer \(English\)/ }).click();
   ok((await p.getByRole('tab', { name: /Sent/ }).innerText()).includes('2'), 'sent marks kept after reload');
   await p.getByRole('tab', { name: /Sent/ }).click();
   await p.getByTestId('offer-undo').first().click();

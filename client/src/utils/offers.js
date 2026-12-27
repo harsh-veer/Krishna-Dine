@@ -13,6 +13,40 @@ export function defaultMenuLink() {
 
 export const DEFAULT_TEMPLATES = [
   {
+    id: 'newyear-2027-en',
+    title: 'New Year 2027 offer (English)',
+    text: [
+      '🎆 *Krishna Hotel & Restaurant, Akbarpur* 🎆',
+      '',
+      'Namaste {{name}} ji!',
+      'Wishing you and your family a very Happy New Year 2027!',
+      '',
+      'Start the new year with a family meal at our place. Order from your table by QR, play our New Year game and win up to 10% off your bill.',
+      '',
+      '📖 See our menu: {{menu_link}}',
+      '',
+      'We look forward to welcoming you!',
+      'Krishna Hotel & Restaurant, Akbarpur',
+    ].join('\n'),
+  },
+  {
+    id: 'newyear-2027-hi',
+    title: 'नया साल 2027 ऑफ़र (हिंदी)',
+    text: [
+      '🎆 *कृष्णा होटल एंड रेस्टोरेंट, अकबरपुर* 🎆',
+      '',
+      'नमस्ते {{name}} जी!',
+      'आपको और आपके परिवार को नए साल 2027 की हार्दिक शुभकामनाएँ!',
+      '',
+      'नए साल की शुरुआत परिवार के साथ हमारे यहाँ खाने से कीजिए। टेबल पर QR से ऑर्डर करें, नए साल का गेम खेलें और बिल पर 10% तक की छूट जीतें।',
+      '',
+      '📖 हमारा मेनू देखें: {{menu_link}}',
+      '',
+      'आपके स्वागत का इंतज़ार रहेगा!',
+      'कृष्णा होटल एंड रेस्टोरेंट, अकबरपुर',
+    ].join('\n'),
+  },
+  {
     id: 'xmas-newyear-en',
     title: 'Christmas & New Year (English)',
     text: [
@@ -50,9 +84,15 @@ export const DEFAULT_TEMPLATES = [
 
 export function loadOffers() {
   const saved = storage.get(KEY, null);
-  const templates = Array.isArray(saved?.templates) && saved.templates.length ? saved.templates : DEFAULT_TEMPLATES.map((t) => ({ ...t }));
+  let templates = Array.isArray(saved?.templates) && saved.templates.length ? saved.templates : DEFAULT_TEMPLATES.map((t) => ({ ...t }));
+  // Ready-made messages added in a later version show up once for owners who already saved their list
+  // (one they delete later stays deleted).
+  const seen = Array.isArray(saved?.seenDefaults) ? saved.seenDefaults : saved?.templates ? ['xmas-newyear-en', 'xmas-newyear-hi'] : [];
+  const fresh = DEFAULT_TEMPLATES.filter((d) => !seen.includes(d.id) && !templates.some((t) => t.id === d.id));
+  if (fresh.length) templates = [...fresh.map((d) => ({ ...d })), ...templates];
   return {
     templates,
+    seenDefaults: DEFAULT_TEMPLATES.map((d) => d.id),
     selectedId: saved?.selectedId && templates.some((t) => t.id === saved.selectedId) ? saved.selectedId : templates[0].id,
     menuLink: saved?.menuLink || defaultMenuLink(),
     sent: saved?.sent && typeof saved.sent === 'object' ? saved.sent : {}, // { [templateId]: { [phone91]: isoDate } }

@@ -2,7 +2,7 @@
 const { toPaise, toRupees, percentOf } = require('../utils/money');
 
 // Hard ceiling for any bill discount, whatever the settings say. The everyday game stops at 5%;
-// only the Christmas offer (Santa's gift) can go up to 10%.
+// only the festive offers (Santa's Christmas gift, the New Year 2027 gift) can go up to 10%.
 const MAX_DISCOUNT_RATE = 10;
 
 /**

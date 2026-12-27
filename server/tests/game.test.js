@@ -378,3 +378,36 @@ test('a classic game started before the offer keeps the classic 1-5% rules', asy
   assert.ok(last.state.discountRate <= 5);
   assert.equal(db.orders.get(id).discountSource, 'game');
 });
+
+test('new year offer: party cards, New Year gift on the bill, same turns table', async () => {
+  db.settings = { gameEnabled: true, gameMaxDiscount: 5, roundTotal: true, newYearEnabled: true, newYearMinDiscount: 1, newYearMaxDiscount: 10 };
+  const id = addOrder();
+  const info = await game.getGame(id);
+  assert.equal(info.theme, 'newyear');
+  assert.equal(info.maxDiscount, 10);
+  assert.equal(info.newYear.active, true);
+  const st = await game.startGame(id);
+  assert.equal(st.theme, 'newyear');
+  const deck = db.sessions.values().next().value.deck;
+  for (const k of deck) assert.ok(game.NEWYEAR_CARDS.includes(k));
+  const last = await playPerfectly(id);
+  assert.equal(last.outcome, 'won');
+  assert.ok(last.state.discountRate >= 1 && last.state.discountRate <= 10);
+  assert.equal(last.state.discountRate, game.discountFor(last.state.turns, 10, { theme: 'christmas', minDiscount: 1 })); // Santa's table
+  const o = db.orders.get(id);
+  assert.equal(o.discountSource, 'newyear');
+  assert.match(o.statusHistory.at(-1).note, /New Year 2027/);
+  assert.equal(game.discountFor(15, 10, { theme: 'newyear', minDiscount: 1 }), 0);
+  assert.equal(game.discountFor(7, 10, { theme: 'newyear', minDiscount: 1 }), 8);
+});
+
+test('new year offer wins over christmas when both are on, and stops at its end time', async () => {
+  db.settings = { gameEnabled: false, christmasEnabled: true, newYearEnabled: true, newYearMaxDiscount: 8 };
+  assert.equal(game.festiveOffer(db.settings).theme, 'newyear');
+  assert.equal(game.festiveOffer(db.settings).maxDiscount, 8);
+  db.settings = { gameEnabled: false, christmasEnabled: true, newYearEnabled: true, newYearEndsAt: new Date(Date.now() - 1) };
+  assert.equal(game.festiveOffer(db.settings).theme, 'christmas');
+  db.settings = { gameEnabled: false, newYearEnabled: true, newYearEndsAt: new Date(Date.now() - 1) };
+  const id = addOrder();
+  assert.equal((await game.getGame(id)).enabled, false);
+});

@@ -223,6 +223,10 @@ const settings = {
     christmasMinDiscount: z.coerce.number().int().min(1).max(10).optional(),
     christmasMaxDiscount: z.coerce.number().int().min(1).max(10).optional(),
     christmasEndsAt: z.union([z.literal('').transform(() => null), z.null(), z.coerce.date()]).optional(), // '' or null = no end time
+    newYearEnabled: z.boolean().optional(),
+    newYearMinDiscount: z.coerce.number().int().min(1).max(10).optional(),
+    newYearMaxDiscount: z.coerce.number().int().min(1).max(10).optional(),
+    newYearEndsAt: z.union([z.literal('').transform(() => null), z.null(), z.coerce.date()]).optional(),
     serviceChargeRate: z.coerce.number().min(0).max(20).optional(),
     roundTotal: z.boolean().optional(),
     invoiceFooter: trimmed(200).optional(),

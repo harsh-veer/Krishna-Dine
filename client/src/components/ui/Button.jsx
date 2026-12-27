@@ -10,6 +10,7 @@ const VARIANTS = {
   gold: 'bg-gold-400 text-brand-950 hover:bg-gold-500 shadow-sm',
   success: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm',
   xmas: 'bg-[#2e7d32] text-white hover:bg-[#1b5e20] active:bg-[#14501a] shadow-sm',
+  newyear: 'bg-[#ffd54f] text-[#1a1446] hover:bg-[#ffca28] active:bg-[#ffb300] shadow-sm',
 };
 
 const SIZES = {

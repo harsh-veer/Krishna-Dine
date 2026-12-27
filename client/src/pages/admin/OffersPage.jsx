@@ -105,7 +105,7 @@ export default function OffersPage() {
     });
   };
   const restoreDefaults = () => {
-    if (!window.confirm('Put back the ready-made Christmas & New Year messages? Your own messages stay.')) return;
+    if (!window.confirm('Put back the ready-made New Year and Christmas messages? Your own messages stay.')) return;
     setState((s) => {
       const others = s.templates.filter((t) => !DEFAULT_TEMPLATES.some((d) => d.id === t.id));
       return { ...s, templates: [...DEFAULT_TEMPLATES.map((d) => ({ ...d })), ...others], selectedId: DEFAULT_TEMPLATES[0].id };

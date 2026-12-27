@@ -9,6 +9,7 @@ import Logo from '../../components/Logo';
 import LanguageToggle from '../../components/LanguageToggle';
 import MenuHero from '../../components/MenuHero';
 import { ChristmasBanner } from '../../components/Christmas';
+import { NewYearBanner } from '../../components/NewYear';
 import Reveal from '../../components/Reveal';
 import { useI18n } from '../../i18n';
 import MenuItemCard from './MenuItemCard';
@@ -170,7 +171,8 @@ function TableMenu({ table, tableToken, viewOnly = false }) {
   return (
     <div className="mx-auto min-h-screen max-w-lg bg-poster pb-32">
       <MenuHero table={table} lastOrderId={recent[0]?.id} />
-      <ChristmasBanner offer={settings?.christmasOffer} />
+      {/* One festive banner at a time: the New Year offer wins over Christmas, as on the server. */}
+      {settings?.newYearOffer?.active ? <NewYearBanner offer={settings.newYearOffer} /> : <ChristmasBanner offer={settings?.christmasOffer} />}
       {viewOnly && (
         <p className="mx-4 mt-3 rounded-2xl bg-white/80 px-4 py-2.5 text-center font-jost text-xs font-medium text-[#4A3026]/75 ring-1 ring-[#EBD5C3]" data-testid="view-only-note">
           {t('menu.viewOnly')}

@@ -105,3 +105,19 @@
 .xmas-hand { animation: xmas-hand 1.2s ease-in-out infinite; }
 @keyframes xmas-hand { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
 @media (prefers-reduced-motion: reduce) { .xmas-snow i, .xmas-santa, .xmas-hand { animation: none; } .xmas-gift-lid, .xmas-gift-prize { transition: none; } }
+/* New Year 2027 offer */
+.ny-bg { background: radial-gradient(120% 90% at 80% 0%, #3b2a8c 0%, #1a1446 55%, #0c0a26 100%); }
+.ny-sparkles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ny-sparkles i { position: absolute; border-radius: 9999px; opacity: 0; animation: ny-twinkle 3s ease-in-out infinite; box-shadow: 0 0 6px currentColor; }
+@keyframes ny-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 0.95; transform: scale(1.2); } }
+.ny-pop { animation: ny-pop 2.2s ease-in-out infinite; }
+@keyframes ny-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+.ny-tag { background: linear-gradient(90deg, #ffd54f, #ffb300); }
+.ny-gift { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 6rem; }
+.ny-gift-burst { transform: scale(0.3); opacity: 0.4; transition: transform 0.7s cubic-bezier(.3,1.6,.5,1), opacity 0.5s; }
+.ny-gift.is-open .ny-gift-burst { transform: scale(1.25); opacity: 1; }
+.ny-gift-popper { transition: transform 0.5s; }
+.ny-gift.is-open .ny-gift-popper { transform: rotate(-20deg) translateY(-6px); }
+.ny-gift-prize { top: -2.75rem; opacity: 0; transform: scale(0.4); transition: opacity 0.4s 0.3s, transform 0.5s 0.3s cubic-bezier(.3,1.6,.5,1); }
+.ny-gift.is-open .ny-gift-prize { opacity: 1; transform: scale(1); }
+@media (prefers-reduced-motion: reduce) { .ny-sparkles i, .ny-pop { animation: none; } .ny-sparkles i { opacity: 0.7; } .ny-gift-burst, .ny-gift-prize, .ny-gift-popper { transition: none; } }

@@ -6,6 +6,7 @@ import { errorMessage } from '../services/api';
 import { formatINR2 } from '../utils/format';
 import { Button } from './ui';
 import { ChristmasTag, SantaGift, Snow } from './Christmas';
+import { NewYearGift, NewYearTag, Sparkles } from './NewYear';
 
 // Picture for each dish key the server uses. The layout itself never reaches the phone up front.
 const DISH_ICON = {
@@ -26,8 +27,30 @@ const DISH_ICON = {
   snowman: '⛄',
   reindeer: '🦌',
   cookie: '🍪',
+  // New Year 2027 offer cards
+  fireworks: '🎆',
+  sparkler: '🎇',
+  balloon: '🎈',
+  popper: '🎉',
+  confetti: '🎊',
+  cake: '🎂',
+  clock: '🕛',
+  partyface: '🥳',
 };
 const XMAS_KEYS = new Set(['santa', 'tree', 'gift', 'star', 'bell', 'snowman', 'reindeer', 'cookie']);
+const NY_KEYS = new Set(['fireworks', 'sparkler', 'balloon', 'popper', 'confetti', 'cake', 'clock', 'partyface']);
+
+// Look of each festive offer. `p` is the message prefix in i18n (xmas.* / ny.*).
+const FESTIVE = {
+  christmas: {
+    p: 'xmas', bg: 'xmas-bg', icon: '🎅', iconCls: 'xmas-santa', Tag: ChristmasTag, Fx: Snow, Gift: SantaGift, button: 'xmas', playIcon: '🎁',
+    back: 'border-[#1b5e20] bg-[#2e7d32]', backIcon: '🎁', matched: 'border-[#c62828] bg-red-50', wonText: 'text-[#8e1b1b]', luckIcon: '🎅🍀', lostIcon: '🎅⏰', wonPad: 'pt-14',
+  },
+  newyear: {
+    p: 'ny', bg: 'ny-bg', icon: '🎆', iconCls: 'ny-pop', Tag: NewYearTag, Fx: Sparkles, Gift: NewYearGift, button: 'newyear', playIcon: '🎉',
+    back: 'border-[#ffd54f] bg-[#1a1446]', backIcon: '✨', matched: 'border-[#ffb300] bg-amber-50', wonText: 'text-[#3b2a8c]', luckIcon: '🎆🍀', lostIcon: '🎆⏰', wonPad: 'pt-12',
+  },
+};
 
 const MISS_SHOW_MS = 750;
 
@@ -130,28 +153,32 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
   if (!state && !info.eligible) return null;
   if (order.orderStatus === 'cancelled') return null;
 
-  // Santa's Christmas game: the offer in force when this order's game started (or now, before it starts).
-  const xmas = (state ? state.theme : info.theme) === 'christmas';
-  const cardName = (key) => t(XMAS_KEYS.has(key) ? `xmas.card.${key}` : `game.dish.${key}`);
+  // Festive game (Santa's Christmas game / New Year game): the offer in force when this order's game
+  // started (or now, before it starts).
+  const theme = state ? state.theme : info.theme;
+  const fest = FESTIVE[theme] || null;
+  const xmas = !!fest;
+  const cardName = (key) => t(XMAS_KEYS.has(key) ? `xmas.card.${key}` : NY_KEYS.has(key) ? `ny.card.${key}` : `game.dish.${key}`);
 
-  // ---- Christmas invitation
-  if (!state && xmas) {
-    const p = { min: info.minDiscount || info.christmas?.minDiscount || 1, max: info.maxDiscount };
+  // ---- Festive invitation
+  if (!state && fest) {
+    const p = { min: info.minDiscount || 1, max: info.maxDiscount };
+    const { Tag, Fx } = fest;
     return (
-      <div className="card mt-4 overflow-hidden" data-testid="game-invite" data-theme="christmas">
-        <div className="xmas-bg relative px-5 py-5 text-white">
-          <Snow />
+      <div className="card mt-4 overflow-hidden" data-testid="game-invite" data-theme={theme}>
+        <div className={`${fest.bg} relative px-5 py-5 text-white`}>
+          <Fx />
           <div className="relative">
-            <ChristmasTag />
+            <Tag />
             <div className="mt-3 flex items-start gap-3">
-              <span className="xmas-santa flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-4xl" aria-hidden="true">🎅</span>
+              <span className={`${fest.iconCls} flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-4xl`} aria-hidden="true">{fest.icon}</span>
               <div>
-                <h2 className="text-lg font-extrabold leading-snug">{t('xmas.title', p)}</h2>
-                <p className="mt-1 text-sm text-white/80">{t('xmas.sub', p)}</p>
+                <h2 className="text-lg font-extrabold leading-snug">{t(`${fest.p}.title`, p)}</h2>
+                <p className="mt-1 text-sm text-white/80">{t(`${fest.p}.sub`, p)}</p>
               </div>
             </div>
-            <Button size="lg" variant="xmas" className="mt-4 w-full" icon={Gamepad2} loading={busy} onClick={start} data-testid="game-play">
-              {t('xmas.play')} 🎁
+            <Button size="lg" variant={fest.button} className="mt-4 w-full" icon={Gamepad2} loading={busy} onClick={start} data-testid="game-play">
+              {t(`${fest.p}.play`)} {fest.playIcon}
             </Button>
             <p className="mt-2 text-center text-xs text-white/70">{t('game.rules', { s: info.timeLimitSec || 75 })}</p>
             {error && <p className="mt-2 rounded-lg bg-black/25 px-3 py-2 text-center text-xs text-white">{error}</p>}
@@ -189,12 +216,12 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
   const saved = order.discount > 0 ? formatINR2(order.discount) : null;
 
   return (
-    <div className="card mt-4 overflow-hidden" data-testid="game-board" data-theme={xmas ? 'christmas' : 'classic'}>
-      <div className={`relative flex items-center justify-between px-4 py-3 ${xmas ? 'xmas-bg text-white' : 'bg-brand-900 text-cream-50'}`}>
-        {xmas && <Snow />}
+    <div className="card mt-4 overflow-hidden" data-testid="game-board" data-theme={fest ? theme : 'classic'}>
+      <div className={`relative flex items-center justify-between px-4 py-3 ${fest ? `${fest.bg} text-white` : 'bg-brand-900 text-cream-50'}`}>
+        {fest && <fest.Fx />}
         <div className="relative flex items-center gap-2 font-bold">
-          {xmas ? <span className="text-xl" aria-hidden="true">🎅</span> : <Gamepad2 className="h-5 w-5 text-gold-400" />} {t(xmas ? 'xmas.name' : 'game.name')}
-          {xmas && !playing && <ChristmasTag className="ml-1 !px-2 !py-0.5 !text-[10px]" />}
+          {fest ? <span className="text-xl" aria-hidden="true">{fest.icon}</span> : <Gamepad2 className="h-5 w-5 text-gold-400" />} {t(fest ? `${fest.p}.name` : 'game.name')}
+          {fest && !playing && <fest.Tag className="ml-1 !px-2 !py-0.5 !text-[10px]" />}
         </div>
         {playing ? (
           <div className={`relative flex items-center gap-1 text-sm font-bold tabular-nums ${seconds <= 10 ? 'text-red-300' : xmas ? 'text-white' : 'text-gold-400'}`} data-testid="game-timer">
@@ -210,17 +237,17 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
 
       {state.status === 'won' && xmas && !state.discountRate && (
         <div className="animate-pop px-5 pt-5 text-center" data-testid="game-luck">
-          <span className="text-4xl" aria-hidden="true">🎅🍀</span>
-          <h3 className="mt-1 text-lg font-extrabold text-brand-950">{t('xmas.luckTitle')}</h3>
-          <p className="mt-1 text-sm text-brand-900/70">{t('xmas.luckSub', { n: state.turns })}</p>
+          <span className="text-4xl" aria-hidden="true">{fest.luckIcon}</span>
+          <h3 className="mt-1 text-lg font-extrabold text-brand-950">{t(`${fest.p}.luckTitle`)}</h3>
+          <p className="mt-1 text-sm text-brand-900/70">{t(`${fest.p}.luckSub`, { n: state.turns })}</p>
         </div>
       )}
       {state.status === 'won' && xmas && state.discountRate > 0 && (
-        <div className="animate-pop px-5 pt-14 text-center" data-testid="game-won">
-          <SantaGift rate={state.discountRate} />
-          <h3 className="mt-1 text-xl font-extrabold text-[#8e1b1b]">{t('xmas.wonTitle', { p: state.discountRate })}</h3>
+        <div className={`animate-pop px-5 ${fest.wonPad} text-center`} data-testid="game-won">
+          <fest.Gift rate={state.discountRate} />
+          <h3 className={`mt-1 text-xl font-extrabold ${fest.wonText}`}>{t(`${fest.p}.wonTitle`, { p: state.discountRate })}</h3>
           <p className="mt-1 text-sm text-brand-900/70">
-            {state.applied ? t('xmas.wonApplied', { amt: saved || `${state.discountRate}%` }) : t('game.wonLate')}
+            {state.applied ? t(`${fest.p}.wonApplied`, { amt: saved || `${state.discountRate}%` }) : t('game.wonLate')}
           </p>
           <p className="mt-1 text-xs text-brand-900/50">{t('game.finishedIn', { n: state.turns })}</p>
         </div>
@@ -237,9 +264,9 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
       )}
       {state.status === 'lost' && (
         <div className="animate-pop px-5 pt-5 text-center" data-testid="game-lost">
-          {xmas ? <span className="text-4xl" aria-hidden="true">🎅⏰</span> : <PartyPopper className="mx-auto h-9 w-9 text-brand-400" />}
-          <h3 className="mt-1 text-lg font-extrabold text-brand-950">{t(xmas ? 'xmas.lostTitle' : 'game.lostTitle')}</h3>
-          <p className="mt-1 text-sm text-brand-900/70">{t(xmas ? 'xmas.lostSub' : 'game.lostSub')}</p>
+          {fest ? <span className="text-4xl" aria-hidden="true">{fest.lostIcon}</span> : <PartyPopper className="mx-auto h-9 w-9 text-brand-400" />}
+          <h3 className="mt-1 text-lg font-extrabold text-brand-950">{t(fest ? `${fest.p}.lostTitle` : 'game.lostTitle')}</h3>
+          <p className="mt-1 text-sm text-brand-900/70">{t(fest ? `${fest.p}.lostSub` : 'game.lostSub')}</p>
         </div>
       )}
 
@@ -267,16 +294,16 @@ export default function DiscountGame({ order, token, onOrderChanged }) {
                 data-face={key || ''}
               >
                 <span className={`game-card-inner ${up ? 'is-up' : ''} ${isMatched ? 'is-matched' : ''}`}>
-                  {xmas ? (
-                    <span className="game-card-face border-2 border-[#1b5e20] bg-[#2e7d32] shadow-soft">
-                      <span className="text-2xl" aria-hidden="true">🎁</span>
+                  {fest ? (
+                    <span className={`game-card-face border-2 ${fest.back} shadow-soft`}>
+                      <span className="text-2xl" aria-hidden="true">{fest.backIcon}</span>
                     </span>
                   ) : (
                     <span className="game-card-face border-2 border-brand-700 bg-brand-800 shadow-soft">
                       <span className="flex h-9 w-9 items-center justify-center rounded-full border border-gold-400/50 font-display text-lg font-bold text-gold-400">KH</span>
                     </span>
                   )}
-                  <span className={`game-card-face game-card-front border-2 ${matchedKey ? (xmas ? 'border-[#c62828] bg-red-50' : 'border-gold-400 bg-cream-100') : 'border-cream-300 bg-white'} shadow-soft`}>
+                  <span className={`game-card-face game-card-front border-2 ${matchedKey ? (fest ? fest.matched : 'border-gold-400 bg-cream-100') : 'border-cream-300 bg-white'} shadow-soft`}>
                     {key && (
                       <>
                         <span className="text-3xl leading-none sm:text-4xl" aria-hidden="true">{DISH_ICON[key] || '🍽️'}</span>

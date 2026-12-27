@@ -3,7 +3,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Gamepad2, Gift, Save, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Gamepad2, Gift, PartyPopper, Save, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { Button, Field, Input, Spinner, Textarea, Toggle } from '../../components/ui';
 import { paymentApi, settingsApi } from '../../services/endpoints';
@@ -24,9 +24,14 @@ const schema = z.object({
   christmasMinDiscount: z.coerce.number().int().min(1).max(10),
   christmasMaxDiscount: z.coerce.number().int().min(1).max(10),
   christmasEndsAt: z.string().optional(),
+  newYearEnabled: z.boolean(),
+  newYearMinDiscount: z.coerce.number().int().min(1).max(10),
+  newYearMaxDiscount: z.coerce.number().int().min(1).max(10),
+  newYearEndsAt: z.string().optional(),
   invoiceFooter: z.string().trim().max(200),
   upiId: z.string().trim().max(60).refine((v) => !v || /^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(v), 'Enter a valid UPI ID like krishna@upi'),
-}).refine((v) => v.christmasMinDiscount <= v.christmasMaxDiscount, { path: ['christmasMaxDiscount'], message: 'Highest gift must be at least the lowest gift' });
+}).refine((v) => v.christmasMinDiscount <= v.christmasMaxDiscount, { path: ['christmasMaxDiscount'], message: 'Highest gift must be at least the lowest gift' })
+  .refine((v) => v.newYearMinDiscount <= v.newYearMaxDiscount, { path: ['newYearMaxDiscount'], message: 'Highest gift must be at least the lowest gift' });
 
 // Owner picks the end time on their own clock (India); the server stores it as a real moment.
 const pad = (n) => String(n).padStart(2, '0');
@@ -36,8 +41,8 @@ function toLocalInput(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 // Defaults keep the form saving even against a server that has not been redeployed yet.
-const fromServer = (s) => ({ ...s, christmasEnabled: !!s.christmasEnabled, christmasMinDiscount: s.christmasMinDiscount || 1, christmasMaxDiscount: s.christmasMaxDiscount || 10, christmasEndsAt: toLocalInput(s.christmasEndsAt) });
-const toServer = (v) => ({ ...v, christmasEndsAt: v.christmasEndsAt ? new Date(v.christmasEndsAt).toISOString() : null });
+const fromServer = (s) => ({ ...s, christmasEnabled: !!s.christmasEnabled, christmasMinDiscount: s.christmasMinDiscount || 1, christmasMaxDiscount: s.christmasMaxDiscount || 10, christmasEndsAt: toLocalInput(s.christmasEndsAt), newYearEnabled: !!s.newYearEnabled, newYearMinDiscount: s.newYearMinDiscount || 1, newYearMaxDiscount: s.newYearMaxDiscount || 10, newYearEndsAt: toLocalInput(s.newYearEndsAt) });
+const toServer = (v) => ({ ...v, christmasEndsAt: v.christmasEndsAt ? new Date(v.christmasEndsAt).toISOString() : null, newYearEndsAt: v.newYearEndsAt ? new Date(v.newYearEndsAt).toISOString() : null });
 
 export default function SettingsPage() {
   const [loaded, setLoaded] = useState(false);
@@ -55,7 +60,8 @@ export default function SettingsPage() {
       const saved = await settingsApi.update(toServer(v));
       setSettingsState(saved);
       reset(fromServer(saved));
-      if (saved.christmasEnabled === undefined && v.christmasEnabled) toast.error('Saved, but the server is still the old version, so the Christmas offer was not kept. Do a Manual Deploy on Render, then save again.', { duration: 8000 });
+      if (saved.newYearEnabled === undefined && v.newYearEnabled) toast.error('Saved, but the server is still the old version, so the New Year offer was not kept. Do a Manual Deploy on Render, then save again.', { duration: 8000 });
+      else if (saved.christmasEnabled === undefined && v.christmasEnabled) toast.error('Saved, but the server is still the old version, so the Christmas offer was not kept. Do a Manual Deploy on Render, then save again.', { duration: 8000 });
       else toast.success('Settings saved. New bills use these rates.');
     } catch (e) {
       toast.error(errorMessage(e));
@@ -133,6 +139,44 @@ export default function SettingsPage() {
               </div>
             </Field>
             {watch('christmasEnabled') && !settingsState.christmasEnabled && <p className="text-xs text-brand-900/60">Press Save changes to start the offer.</p>}
+          </div>
+          <div className="card space-y-4 p-5" data-testid="ny-settings">
+            <h2 className="flex items-center gap-2 font-bold"><PartyPopper className="h-5 w-5 text-[#3b2a8c]" /> New Year 2027 offer <span aria-hidden="true">🎆</span></h2>
+            <p className="text-sm text-brand-900/60">While this is on, customers see a "New Year 2027 offer" banner on the menu and the game becomes the New Year game with party cards (fireworks, balloons, cake...). Winning it gives a New Year gift of 1% to 10% off that order's bill, using the same turns table as Santa's gift (fewer turns = bigger gift). Same rules: one game per order, only before the bill is paid, and the server checks every move. If the Christmas offer is also on, customers get the New Year offer.</p>
+            <Controller name="newYearEnabled" control={control} render={({ field }) => <label className="flex items-center gap-2.5 text-sm font-semibold"><Toggle checked={field.value} onChange={field.onChange} label="New Year 2027 offer" /> New Year offer is on</label>} />
+            {settingsState.newYearEnabled === undefined && (
+              <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-800" data-testid="ny-old-server">
+                The server has not been updated yet, so this offer cannot be saved or shown to customers. Open Render, press Manual Deploy (Deploy latest commit), wait until it says Live, then reload this page.
+              </p>
+            )}
+            {settingsState.newYearEnabled && (
+              <p className={`rounded-xl px-3 py-2 text-xs font-semibold ${settingsState.newYearActive ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900'}`} data-testid="ny-status">
+                {settingsState.newYearActive ? 'Live now: customers can win the New Year gift.' : 'Saved as on, but the end time has passed, so customers do not see it. Clear or change the end time.'}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Lowest gift" error={e.newYearMinDiscount?.message} hint="Any gift is at least this.">
+                <select className="input" {...register('newYearMinDiscount')} data-testid="ny-min">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
+                </select>
+              </Field>
+              <Field label="Highest gift" error={e.newYearMaxDiscount?.message} hint="The best players get this. Customers see &quot;up to&quot; this number.">
+                <select className="input" {...register('newYearMaxDiscount')} data-testid="ny-max">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}%</option>)}
+                </select>
+              </Field>
+            </div>
+            <Field label="Switch off automatically at (optional)" hint="Leave empty to keep it on until you turn it off here.">
+              <div className="space-y-2">
+                <Input type="datetime-local" {...register('newYearEndsAt')} data-testid="ny-ends" />
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setValue('newYearEndsAt', '2027-01-01T23:59', { shouldDirty: true })}>1 Jan 2027 night</Button>
+                  <Button variant="secondary" size="sm" onClick={() => setValue('newYearEndsAt', '2027-01-07T23:59', { shouldDirty: true })}>7 Jan 2027 night</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setValue('newYearEndsAt', '', { shouldDirty: true })}>No end time</Button>
+                </div>
+              </div>
+            </Field>
+            {watch('newYearEnabled') && !settingsState.newYearEnabled && <p className="text-xs text-brand-900/60">Press Save changes to start the offer.</p>}
           </div>
           <div className="card space-y-4 p-5">
             <h2 className="font-bold">Payments</h2>
