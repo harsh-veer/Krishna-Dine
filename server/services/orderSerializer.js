@@ -17,6 +17,7 @@ function base(o) {
       notes: i.notes || '',
     })),
     specialInstructions: o.specialInstructions || '',
+    reserved: Boolean(o.reserved),
     subtotal: o.subtotal,
     discountRate: o.discountRate || 0,
     discount: o.discount || 0,

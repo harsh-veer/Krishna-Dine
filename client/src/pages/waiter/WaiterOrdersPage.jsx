@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, ClipboardList, Star } from 'lucide-react';
+import { CalendarCheck, ChevronRight, ClipboardList, Star } from 'lucide-react';
 import WaiterLayout from '../../layouts/WaiterLayout';
 import StatusBadge from '../../components/StatusBadge';
 import { Spinner, Tabs } from '../../components/ui';
@@ -57,6 +57,7 @@ export default function WaiterOrdersPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs font-bold text-brand-900/60">{o.orderNumber}</span>
                     <StatusBadge status={o.orderStatus} />
+                    {o.reserved && <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-800" data-testid="reserved-order-badge"><CalendarCheck className="h-3.5 w-3.5" /> Reserved</span>}
                     {o.feedback && <span className="inline-flex items-center gap-0.5 rounded-full bg-gold-400/20 px-2 py-0.5 text-xs font-bold" data-testid="row-rating"><Star className="h-3.5 w-3.5 fill-gold-400 text-gold-400" /> {o.feedback.rating}</span>}
                   </div>
                   <p className="mt-1 truncate text-sm text-brand-900/70">{o.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</p>

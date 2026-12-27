@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Armchair, Copy, Download, ExternalLink, FileArchive, Maximize2, Pencil, Plus, Power, Printer, QrCode, RefreshCw, Share2, Trash2, X } from 'lucide-react';
+import { Armchair, CalendarCheck, Copy, Download, ExternalLink, FileArchive, Maximize2, Pencil, Plus, Power, Printer, QrCode, RefreshCw, Share2, Trash2, X } from 'lucide-react';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { Badge, Button, ConfirmDialog, EmptyState, Field, Input, Modal, Select, Spinner } from '../../components/ui';
 import { tableApi } from '../../services/endpoints';
@@ -98,6 +98,7 @@ export default function TablesPage() {
               {ids.length ? 'Download selected (ZIP)' : 'Download all (ZIP)'}
             </Button>
             <Button variant="secondary" icon={QrCode} onClick={async () => { try { setQrTable(await tableApi.sharedQr()); } catch (e) { toast.error(errorMessage(e)); } }} data-testid="shared-qr">One QR for all tables</Button>
+            <Button variant="secondary" icon={CalendarCheck} onClick={async () => { try { setQrTable(await tableApi.reservedQr()); } catch (e) { toast.error(errorMessage(e)); } }} data-testid="reserved-qr">Reserved table QR (1-6)</Button>
             <Button icon={Plus} onClick={() => setEditing({})} data-testid="add-table">Add table</Button>
           </>
         }
@@ -207,7 +208,8 @@ function TableModal({ table, onClose, onSaved }) {
 function QrModal({ table, onClose, onRegenerate }) {
   const [busy, setBusy] = useState(false);
   const [full, setFull] = useState(false);
-  const shared = table.id === 'shared';
+  const reservedQr = table.id === 'reserved';
+  const shared = table.id === 'shared' || reservedQr;
   const canShare = typeof navigator !== 'undefined' && !!navigator.share;
   const copy = async () => {
     try {
@@ -217,10 +219,10 @@ function QrModal({ table, onClose, onRegenerate }) {
       toast.error('Could not copy. Long-press the link to copy it.');
     }
   };
-  const share = () => navigator.share({ title: shared ? "Krishna Dine menu" : `Krishna Dine, Table ${table.tableNumber}`, url: table.qrCodeUrl }).catch(() => {});
+  const share = () => navigator.share({ title: reservedQr ? 'Krishna Dine, reserved table' : shared ? "Krishna Dine menu" : `Krishna Dine, Table ${table.tableNumber}`, url: table.qrCodeUrl }).catch(() => {});
   return (
     <>
-      <Modal open onClose={onClose} title={shared ? 'One QR code for all tables' : `Table ${table.tableNumber} QR code`} description={shared ? 'Customers scan this, then pick their table number from the list. Tap the code to try it.' : 'Customers scan this to open the menu for this table. Tap the code to try it.'} size="md">
+      <Modal open onClose={onClose} title={reservedQr ? 'Reserved table QR code' : shared ? 'One QR code for all tables' : `Table ${table.tableNumber} QR code`} description={reservedQr ? 'For guests who reserved a table. They scan this, pick their table (only tables 1 to 6 are shown), and their order shows a Reserved badge for kitchen, waiter and you. Tap the code to try it.' : shared ? 'Customers scan this, then pick their table number from the list. Tap the code to try it.' : 'Customers scan this to open the menu for this table. Tap the code to try it.'} size="md">
         <div className="text-center">
           <QrPoster table={table} className="max-w-[300px]" />
           {!table.isActive && <p className="mt-3 text-sm font-semibold text-red-600">This table is disabled. The code will not accept orders.</p>}
@@ -239,7 +241,8 @@ function QrModal({ table, onClose, onRegenerate }) {
           </div>
           {canShare && <Button variant="ghost" size="sm" icon={Maximize2} className="mt-2" onClick={() => setFull(true)}>Show full screen</Button>}
           {!shared && <Button variant="ghost" size="sm" icon={RefreshCw} className="mt-2" onClick={onRegenerate}>Regenerate code</Button>}
-          {shared && <p className="mt-3 text-xs text-brand-900/55">Anyone with this code can pick any table, so staff should still check orders. For stricter control use each table's own QR code.</p>}
+          {reservedQr && <p className="mt-3 text-xs text-brand-900/55">Only active tables numbered 1 to 6 are offered. Give or send this code to guests with a booking; staff should still check the table matches the booking.</p>}
+          {shared && !reservedQr && <p className="mt-3 text-xs text-brand-900/55">Anyone with this code can pick any table, so staff should still check orders. For stricter control use each table's own QR code.</p>}
         </div>
       </Modal>
       {full && (

@@ -174,7 +174,7 @@ function newOrderPayload(order, attempt) {
   const id = order._id.toString();
   return {
     type: 'new-order',
-    title: attempt ? `🔔 Still waiting · Table ${order.tableNumber}` : `🔔 New order · Table ${order.tableNumber}`,
+    title: `${attempt ? '🔔 Still waiting' : '🔔 New order'} · Table ${order.tableNumber}${order.reserved ? ' · Reserved' : ''}`,
     body: `${count} item${count === 1 ? '' : 's'} · ${order.customerName || 'Guest'}${order.orderNumber ? ` · #${order.orderNumber}` : ''}${attempt ? ' · not accepted yet' : ''}`,
     tag: `order-${id}`,
     orderId: id,

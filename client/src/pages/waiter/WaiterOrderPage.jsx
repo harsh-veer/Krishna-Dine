@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Ban, ChefHat, ConciergeBell, HandPlatter, Pencil, ThumbsUp } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarCheck, ChefHat, ConciergeBell, HandPlatter, Pencil, ThumbsUp } from 'lucide-react';
 import WaiterLayout from '../../layouts/WaiterLayout';
 import StatusBadge from '../../components/StatusBadge';
 import CancelOrderDialog from '../../components/CancelOrderDialog';
@@ -71,6 +71,7 @@ export default function WaiterOrderPage() {
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-extrabold">Table {o.tableNumber}</h1>
             <StatusBadge status={o.orderStatus} />
+            {o.reserved && <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-800" data-testid="reserved-order-badge"><CalendarCheck className="h-3.5 w-3.5" /> Reserved</span>}
           </div>
           <p className="text-sm text-brand-900/60"><span className="font-mono">{o.orderNumber}</span> · {o.customerName}{o.customerPhone ? ` · ${o.customerPhone}` : ''} · {formatDateTime(o.createdAt)}</p>
         </div>

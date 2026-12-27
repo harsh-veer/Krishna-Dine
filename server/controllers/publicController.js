@@ -5,6 +5,7 @@ const ApiError = require('../utils/ApiError');
 const { getPublicBill } = require('../services/billingService');
 const { submitRating } = require('../services/ratingService');
 const { isShareToken } = require('../services/whatsappService');
+const { isReservedTableNumber } = require('../utils/reservedTables');
 
 /** Customer opens the bill link sent on WhatsApp. The token is long and random, so links cannot be guessed. */
 exports.bill = async (req, res) => {
@@ -30,8 +31,10 @@ exports.resolveTable = async (req, res) => {
 };
 
 /** Tables a customer can pick from after scanning the shared QR code (active tables only, no tokens). */
-exports.listTables = async (_req, res) => {
-  const tables = await Table.find({ isActive: true }).collation({ locale: 'en', numericOrdering: true }).sort({ tableNumber: 1 });
+exports.listTables = async (req, res) => {
+  let tables = await Table.find({ isActive: true }).collation({ locale: 'en', numericOrdering: true }).sort({ tableNumber: 1 });
+  // The "Reserved table" QR code only offers tables 1-6.
+  if (req.query.reserved === '1' || req.query.reserved === 'true') tables = tables.filter((t) => isReservedTableNumber(t.tableNumber));
   res.set('Cache-Control', 'no-store');
   res.json({ success: true, data: tables.map((t) => ({ id: t._id.toString(), tableNumber: t.tableNumber, label: t.label || '' })) });
 };
@@ -42,6 +45,8 @@ exports.selectTable = async (req, res) => {
   if (!/^[a-f0-9]{24}$/i.test(id)) throw ApiError.badRequest('Please choose a table');
   const table = await Table.findById(id);
   if (!table || !table.isActive) throw ApiError.notFound('That table is not available. Please ask the staff.');
+  const reserved = req.body.reserved === true;
+  if (reserved && !isReservedTableNumber(table.tableNumber)) throw ApiError.badRequest('Reserved guests can choose tables 1 to 6 only.');
   res.set('Cache-Control', 'no-store');
-  res.json({ success: true, data: { token: table.uniqueQrToken } });
+  res.json({ success: true, data: { token: table.uniqueQrToken, reserved } });
 };

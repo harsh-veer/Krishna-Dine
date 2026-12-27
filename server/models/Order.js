@@ -36,6 +36,8 @@ const orderSchema = new mongoose.Schema(
     customerPhone: { type: String, trim: true, maxlength: 15, default: '' },
     items: { type: [orderItemSchema], validate: (v) => Array.isArray(v) && v.length > 0 },
     specialInstructions: { type: String, trim: true, maxlength: 500, default: '' },
+    // Placed from the "Reserved table" QR code (tables 1-6 only).
+    reserved: { type: Boolean, default: false },
 
     subtotal: { type: Number, required: true },
     // Discount won in the customer game (percent of subtotal; up to 5, or up to 10 in the Christmas / New Year offers). 0 = none.

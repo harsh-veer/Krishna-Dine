@@ -52,6 +52,7 @@ tableRouter.use(authenticate);
 tableRouter.get('/', ALL_STAFF, a(tables.list));
 tableRouter.post('/', ADMIN, validate({ body: v.tables.create }), a(tables.create));
 tableRouter.get('/qr/shared', ADMIN, a(tables.sharedQr));
+tableRouter.get('/qr/reserved', ADMIN, a(tables.reservedQr));
 tableRouter.get('/qr/bulk', ADMIN, validate({ query: v.tables.bulkQuery }), a(tables.bulkQr));
 tableRouter.get('/qr/bulk.zip', ADMIN, validate({ query: v.tables.bulkQuery }), a(tables.bulkQr));
 tableRouter.put('/:id', ADMIN, validate({ params: v.idParams, body: v.tables.update }), a(tables.update));

@@ -1,4 +1,5 @@
 'use strict';
+const { isReservedTableNumber } = require('../utils/reservedTables');
 const mongoose = require('mongoose');
 const { Order, Table, MenuItem, Category, Settings, Counter, Payment, GameSession } = require('../models');
 const { STATUS_FLOW, CANCELLABLE, STATUS_EVENT, ORDER_STATUS } = require('../config/constants');
@@ -153,6 +154,7 @@ async function createOrder(input, { tableId, actor } = {}) {
       customerName,
       customerPhone,
       specialInstructions,
+      reserved: Boolean(input.reserved) && !tableId && isReservedTableNumber(table.tableNumber),
       ...totals,
       orderStatus: ORDER_STATUS.PENDING,
       statusHistory: [{ status: ORDER_STATUS.PENDING, at: now, byName: actor ? actor.name : 'Customer', ...(actor ? { by: actor._id, note: 'Order placed by staff' } : {}) }],

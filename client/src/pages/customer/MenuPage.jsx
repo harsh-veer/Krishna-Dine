@@ -20,6 +20,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { myOrders } from './myOrders';
 import { sortCustomerCategories } from '../../utils/menuOrder';
 import { sortDishes } from '../../utils/dishOrder';
+import { reservedVisit } from '../../utils/reservedTable';
 
 export default function MenuPage() {
   const { token } = useParams();
@@ -94,6 +95,7 @@ function TableMenu({ table, tableToken, viewOnly = false }) {
   const sectionRefs = useRef({});
   const chipRefs = useRef({});
   const recent = viewOnly ? [] : myOrders.forTable(tableToken);
+  const reserved = !viewOnly && reservedVisit.has(tableToken);
   const { syncWithMenu } = cart;
 
   const loadMenu = useCallback(async () => {
@@ -170,7 +172,7 @@ function TableMenu({ table, tableToken, viewOnly = false }) {
 
   return (
     <div className="mx-auto min-h-screen max-w-lg bg-poster pb-32">
-      <MenuHero table={table} lastOrderId={recent[0]?.id} />
+      <MenuHero table={table} reserved={reserved} lastOrderId={recent[0]?.id} />
       {/* One festive banner at a time: the New Year offer wins over Christmas, as on the server. */}
       {settings?.newYearOffer?.active ? <NewYearBanner offer={settings.newYearOffer} /> : <ChristmasBanner offer={settings?.christmasOffer} />}
       {viewOnly && (
@@ -284,7 +286,7 @@ function TableMenu({ table, tableToken, viewOnly = false }) {
         </div>
       )}
 
-      {!viewOnly && <CartSheet open={cartOpen} onClose={() => setCartOpen(false)} table={table} tableToken={tableToken} settings={settings} onPlaced={onPlaced} />}
+      {!viewOnly && <CartSheet open={cartOpen} onClose={() => setCartOpen(false)} table={table} tableToken={tableToken} reserved={reserved} settings={settings} onPlaced={onPlaced} />}
     </div>
   );
 }

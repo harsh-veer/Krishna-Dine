@@ -91,6 +91,12 @@ exports.sharedQr = async (_req, res) => {
   res.json({ success: true, data: { id: 'shared', tableNumber: 'ANY', posterLabel: 'CHOOSE YOUR TABLE', qrCodeUrl: url, isActive: true, qrDataUrl: await qrDataUrl(url) } });
 };
 
+/** One QR code for guests who reserved a table: they pick their table, and only tables 1-6 are offered. */
+exports.reservedQr = async (_req, res) => {
+  const url = `${env.publicMenuUrl}/reserved`;
+  res.json({ success: true, data: { id: 'reserved', tableNumber: 'RESERVED', posterLabel: 'RESERVED TABLES 1 - 6', qrCodeUrl: url, isActive: true, qrDataUrl: await qrDataUrl(url) } });
+};
+
 /** JSON list of QR data URLs (for bulk printing) or a ZIP of PNGs (?format=zip). */
 exports.bulkQr = async (req, res) => {
   const filter = {};

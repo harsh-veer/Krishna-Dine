@@ -25,7 +25,7 @@ const makeSchema = (t) =>
       .refine((v) => v === '' || /^(\+91)?[6-9]\d{9}$/.test(v), t('cart.phoneInvalid')),
   });
 
-export default function CartSheet({ open, onClose, table, tableToken, settings, onPlaced }) {
+export default function CartSheet({ open, onClose, table, tableToken, reserved = false, settings, onPlaced }) {
   const cart = useCart();
   const { t, pick } = useI18n();
   const schema = useMemo(() => makeSchema(t), [t]);
@@ -64,6 +64,7 @@ export default function CartSheet({ open, onClose, table, tableToken, settings, 
         customerName: values.customerName,
         customerPhone: values.customerPhone,
         specialInstructions: cart.instructions,
+        ...(reserved ? { reserved: true } : {}),
         idempotencyKey: keyRef.current,
         items: cart.lines.map((l) => ({ menuItemId: l.id, quantity: l.quantity, size: l.size || '', addons: l.addons || [], notes: l.notes || '' })),
       });

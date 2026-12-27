@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Ban, ChefHat, CircleCheck, Clock, ConciergeBell, HandPlatter, MessageSquareText, ThumbsUp, User } from 'lucide-react';
+import { Ban, CalendarCheck, ChefHat, CircleCheck, Clock, ConciergeBell, HandPlatter, MessageSquareText, ThumbsUp, User } from 'lucide-react';
 import { Button } from '../../components/ui';
 import StatusBadge from '../../components/StatusBadge';
 import { OrderRatingBadge } from '../../components/StaffRatings';
@@ -46,6 +46,7 @@ function KitchenOrderCard({ order, now, isNew, busy, onAdvance, onCancel }) {
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-brand-900/60">
             <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {formatTime(order.createdAt)}</span>
             <span className="inline-flex items-center gap-1"><User className="h-3.5 w-3.5" /> {order.customerName}</span>
+            {order.reserved && <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-800" data-testid="reserved-order-badge"><CalendarCheck className="h-3.5 w-3.5" /> Reserved</span>}
           </div>
         </div>
         <div className="flex flex-col items-end gap-1.5">

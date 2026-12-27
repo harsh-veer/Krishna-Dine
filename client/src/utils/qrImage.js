@@ -305,7 +305,7 @@ export async function downloadQrCard(table) {
   const url = await buildQrCard(table);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `krishna-dine-${table.id === 'shared' ? 'shared-qr' : 'table-' + String(table.tableNumber).replace(/[^A-Za-z0-9_-]+/g, '-')}.png`;
+  a.download = `krishna-dine-${table.id === 'shared' ? 'shared-qr' : table.id === 'reserved' ? 'reserved-table-qr' : 'table-' + String(table.tableNumber).replace(/[^A-Za-z0-9_-]+/g, '-')}.png`;
   document.body.appendChild(a);
   a.click();
   a.remove();

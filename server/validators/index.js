@@ -118,6 +118,8 @@ const orders = {
       .refine((v) => v !== '', 'Please enter your mobile number')
       .refine((v) => v === '' || /^(\+91)?[6-9]\d{9}$/.test(v), 'Enter a valid 10-digit Indian mobile number'),
     specialInstructions: trimmed(500).optional().default(''),
+    // Set when the guest came in through the "Reserved table" QR code. The server only keeps it for tables 1-6.
+    reserved: z.boolean().optional().default(false),
     idempotencyKey: z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
     items: z
       .array(z.object({ menuItemId: objectId, quantity: z.coerce.number().int().min(1).max(50), size: trimmed(30).optional().default(''), addons: z.array(trimmed(40)).max(12).optional().default([]), notes: trimmed(120).optional().default('') }))

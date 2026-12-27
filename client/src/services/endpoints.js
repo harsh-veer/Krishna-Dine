@@ -9,8 +9,8 @@ export const authApi = {
 
 export const publicApi = {
   table: (token) => unwrap(api.get(`/public/tables/${encodeURIComponent(token)}`, { skipAuth: true })),
-  tables: () => unwrap(api.get('/public/tables', { skipAuth: true })),
-  selectTable: (tableId) => unwrap(api.post('/public/select-table', { tableId }, { skipAuth: true })),
+  tables: (reserved = false) => unwrap(api.get('/public/tables', { params: reserved ? { reserved: 1 } : {}, skipAuth: true })),
+  selectTable: (tableId, reserved = false) => unwrap(api.post('/public/select-table', reserved ? { tableId, reserved: true } : { tableId }, { skipAuth: true })),
   settings: () => unwrap(api.get('/public/settings', { skipAuth: true })),
   bill: (token) => unwrap(api.get(`/public/bills/${encodeURIComponent(token)}`, { skipAuth: true })),
   billFeedback: (token, body) => unwrap(api.post(`/public/bills/${encodeURIComponent(token)}/feedback`, body, { skipAuth: true })),
@@ -47,6 +47,7 @@ export const tableApi = {
   remove: (id) => unwrap(api.delete(`/tables/${id}`)),
   qr: (id) => unwrap(api.get(`/tables/${id}/qr`)),
   sharedQr: () => unwrap(api.get('/tables/qr/shared')),
+  reservedQr: () => unwrap(api.get('/tables/qr/reserved')),
   regenerate: (id) => unwrap(api.post(`/tables/${id}/regenerate-qr`)),
   bulkQr: (ids) => unwrap(api.get('/tables/qr/bulk', { params: ids?.length ? { ids: ids.join(',') } : {} })),
 };

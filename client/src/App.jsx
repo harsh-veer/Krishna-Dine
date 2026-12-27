@@ -46,6 +46,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/menu" element={<TablePickerPage />} />
+            <Route path="/reserved" element={<TablePickerPage reserved />} />
             <Route path="/view-menu" element={<ViewMenuPage />} />
             <Route path="/menu/:token" element={<MenuPage />} />
             <Route path="/order/:orderId" element={<OrderStatusPage />} />

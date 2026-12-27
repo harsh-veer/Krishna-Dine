@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Ban, Banknote, Gamepad2, CheckCircle2, ChefHat, ConciergeBell, HandPlatter, Lock, MessageCircle, MessageSquareText, Pencil, Printer, ReceiptText, RefreshCw, Send, Smartphone, ThumbsUp, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarCheck, Banknote, Gamepad2, CheckCircle2, ChefHat, ConciergeBell, HandPlatter, Lock, MessageCircle, MessageSquareText, Pencil, Printer, ReceiptText, RefreshCw, Send, Smartphone, ThumbsUp, Trash2, TriangleAlert } from 'lucide-react';
 import { orderApi, paymentApi, settingsApi } from '../../services/endpoints';
 import { errorMessage, tokenStore } from '../../services/api';
 import { createSocket, ORDER_EVENTS } from '../../services/socket';
@@ -95,6 +95,7 @@ export default function OrderDetailPage() {
             <StatusBadge status={o.orderStatus} />
             <PaymentBadge status={o.paymentStatus} />
             {o.isClosed && <Badge tone="dark" icon={Lock}>Closed</Badge>}
+            {o.reserved && <Badge tone="blue" icon={CalendarCheck}>Reserved table</Badge>}
             {o.discount > 0 && <Badge tone="gold" icon={Gamepad2} data-testid="game-discount-badge">{o.discountSource === 'christmas' ? `🎅 Santa's Christmas gift: ${o.discountRate}% off` : o.discountSource === 'newyear' ? `🎆 New Year 2027 gift: ${o.discountRate}% off` : `Won ${o.discountRate}% off in game`}</Badge>}
           </div>
           <p className="mt-1 text-sm text-brand-900/60">

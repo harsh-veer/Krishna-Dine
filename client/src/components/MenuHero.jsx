@@ -6,7 +6,7 @@ import Sprig from './Sprig';
 import { useI18n } from '../i18n';
 
 /** Top of the customer menu: the poster arch, brand, tagline and the table. */
-export default function MenuHero({ table, lastOrderId }) {
+export default function MenuHero({ table, reserved = false, lastOrderId }) {
   const { t, lang } = useI18n();
   const script = lang === 'hi' ? 'font-serif italic' : 'font-script';
   return (
@@ -37,6 +37,11 @@ export default function MenuHero({ table, lastOrderId }) {
         <span className="poster-rise mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#7A4A32] uppercase px-4 py-1.5 font-jost text-xs font-semibold tracking-[0.2em] text-[#FFF8F2]" style={{ animationDelay: '270ms' }} data-testid="table-number">
           <Leaf className="h-3.5 w-3.5 text-[#E3B994]" /> {table ? t('common.table', { n: table.tableNumber }) : t('menu.ourMenu')}
         </span>
+        {reserved && (
+          <span className="poster-rise mt-2 inline-flex items-center rounded-full bg-[#FFF8F2] px-3 py-1 font-jost text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7A4A32] ring-1 ring-[#E3B994]" style={{ animationDelay: '300ms' }} data-testid="reserved-badge">
+            {t('reserved.badge')}
+          </span>
+        )}
       </div>
       <div className="mx-auto flex max-w-xs items-center gap-2 text-[#C99B78]" aria-hidden="true">
         <span className="h-px flex-1 bg-[#E3B994]" />

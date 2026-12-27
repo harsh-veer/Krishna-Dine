@@ -204,7 +204,7 @@ export default function OrdersPage() {
                       <Link to={`/admin/orders/${o.id}`} className="font-mono font-bold text-brand-800 hover:underline">{o.orderNumber}</Link>
                       <div className="text-xs text-brand-900/50">{o.items.reduce((s, i) => s + i.quantity, 0)} items{o.isClosed ? ' · closed' : ''}</div>
                     </td>
-                    <td className="px-3 py-3 font-semibold">{o.tableNumber}</td>
+                    <td className="px-3 py-3 font-semibold">{o.tableNumber}{o.reserved && <div className="text-[11px] font-bold uppercase text-sky-700" data-testid="reserved-order-badge">Reserved</div>}</td>
                     <td className="px-3 py-3">{o.customerName}<div className="text-xs text-brand-900/50">{o.customerPhone}</div></td>
                     <td className="px-3 py-3 text-brand-900/70">{formatDateTime(o.createdAt)}</td>
                     <td className="px-3 py-3"><StatusBadge status={o.orderStatus} />{o.feedback && <div className="mt-1 max-w-[220px] text-xs" data-testid="row-rating"><span className="font-bold text-gold-600">{'★'.repeat(o.feedback.rating)}{'☆'.repeat(5 - o.feedback.rating)}</span> <span className="font-bold">{o.feedback.rating}/5</span>{o.feedback.comment && <span className="block truncate text-brand-900/70" title={o.feedback.comment}>“{o.feedback.comment}”</span>}</div>}</td>
