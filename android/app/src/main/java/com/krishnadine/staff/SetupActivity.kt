@@ -72,8 +72,14 @@ class SetupActivity : ComponentActivity() {
 
         val am = getSystemService(AudioManager::class.java)
         val vol = am.getStreamVolume(AudioManager.STREAM_ALARM) * 100 / am.getStreamMaxVolume(AudioManager.STREAM_ALARM).coerceAtLeast(1)
-        row(vol >= 50, "Alarm volume: $vol%", "अलार्म वॉल्यूम ऊपर रखें",
-            "The order alarm uses the ALARM volume, so it rings even on silent. While it rings the app raises it to 90%.", "Test alarm now") {
+        val ringer = Ringer.now(this)
+        val ringerNote = when (ringer) {
+            Ringer.SILENT -> " The phone is on Silent / Do Not Disturb now, so orders will show but not ring or vibrate."
+            Ringer.VIBRATE -> " The phone is on Vibrate now, so orders will vibrate but not ring."
+            Ringer.RING -> ""
+        }
+        row(vol >= 50 && ringer == Ringer.RING, "Alarm volume: $vol%", "अलार्म वॉल्यूम ऊपर रखें · साइलेंट पर आवाज़ नहीं आएगी",
+            "The order alarm uses the ALARM volume; while it rings the app raises it to 90%. It follows the phone's sound setting: Silent = no sound, Vibrate = vibration only.$ringerNote", "Test alarm now") {
             AlarmService.ring(this, Alert("local-test-${System.currentTimeMillis()}", "Test alarm", "This is how a new order will ring. Tap Stop.", "/login", true))
         }
 

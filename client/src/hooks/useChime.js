@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ringAlarm, CHIME_NOTES, CHIME_STEP, CHIME_REPEAT_AT } from '../services/alarmAudio';
-import { appRingsForOrders } from '../services/nativeApp';
+import { appRingsForOrders, nativeRinger } from '../services/nativeApp';
 
 /**
  * New-order sound generated with the Web Audio API (no audio file to load or break).
@@ -80,6 +80,14 @@ export function useChime() {
     // The same order can arrive over the live connection and as a push message: ring once.
     if (Date.now() - lastPlayed.current < 3000) return;
     lastPlayed.current = Date.now();
+    // Owner's request: phone on silent = no sound. Only the staff app can tell us the phone's
+    // setting; a normal browser cannot read it (its push notification follows silent by itself).
+    const ringer = nativeRinger();
+    if (ringer === 'silent') return;
+    if (ringer === 'vibrate') {
+      try { navigator.vibrate?.([500, 200, 500, 200, 500]); } catch { /* not supported */ }
+      return;
+    }
     try { navigator.vibrate?.([500, 200, 500, 200, 500]); } catch { /* not supported */ }
     // An audio element keeps playing with the screen locked; Web Audio is the fallback.
     ringAlarm().catch(() => playTones());

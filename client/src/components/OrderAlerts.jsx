@@ -283,6 +283,13 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
               <Button size="sm" icon={MonitorSmartphone} onClick={() => openNativeSetup()} data-testid="app-setup">Open phone settings</Button>
             </Row>
           )}
+          {inApp && (phone.ringer === 'silent' || phone.ringer === 'vibrate') && (
+            <p className="rounded-xl bg-cream-100 px-3 py-2 text-sm text-brand-900/80" data-testid="ringer-note">
+              {phone.ringer === 'silent'
+                ? 'This phone is on Silent / Do Not Disturb: new orders will show on screen but will not ring or vibrate. फ़ोन साइलेंट पर है, आवाज़ नहीं आएगी।'
+                : 'This phone is on Vibrate: new orders will vibrate but not ring. फ़ोन वाइब्रेट पर है।'}
+            </p>
+          )}
 
           {!inApp && <Row ok={soundOk} title="Ringing sound in the app" detail={soundOk ? 'On. A loud alarm rings while this screen is open.' : 'Off. Browsers only allow sound after a tap on the screen.'}>
             {!soundOk && <Button size="sm" icon={Volume2} onClick={() => chime.unlock()}>Turn on sound</Button>}
@@ -373,7 +380,7 @@ export default function OrderAlerts({ listen = true, tone = 'dark' }) {
             </ol>
           </details>}
           {inApp ? (
-            <p className="text-xs text-brand-900/60">The alarm uses the phone's <b>alarm volume</b>, so it rings even in silent mode. On Xiaomi, Vivo, Oppo and Realme also turn on Autostart for Krishna Dine Staff (Open phone settings above shows how). अलार्म की आवाज़ फ़ोन के अलार्म वॉल्यूम से आती है।</p>
+            <p className="text-xs text-brand-900/60">The alarm uses the phone's <b>alarm volume</b> and follows the phone's sound setting: on <b>Silent</b> or Do Not Disturb it does not ring, on <b>Vibrate</b> it only vibrates. On Xiaomi, Vivo, Oppo and Realme also turn on Autostart for Krishna Dine Staff (Open phone settings above shows how). अलार्म की आवाज़ फ़ोन के अलार्म वॉल्यूम से आती है। फ़ोन साइलेंट पर हो तो आवाज़ नहीं आएगी।</p>
           ) : <p className="text-xs text-brand-900/60">With the panel open (screen on or locked with "Ring with the screen locked"), the loud alarm repeats until the order is accepted. If the panel is closed or the phone stops it, the phone notification comes instead, repeated every 30 seconds until someone accepts the order. iPhones do not allow the locked-screen alarm.</p>}
         </div>
       </Modal>

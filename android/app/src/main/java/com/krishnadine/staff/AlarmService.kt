@@ -1,9 +1,12 @@
 package com.krishnadine.staff
 
 import android.app.PendingIntent
+import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -24,9 +27,13 @@ import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 
 /**
- * Rings like an alarm clock: a looping tone on the ALARM volume (so it rings in silent mode too),
- * vibration, and a full-screen "New order" screen over the lock screen. Keeps ringing until the
- * order is accepted (server sends "order-handled"), someone taps Stop, or 10 minutes pass.
+ * Rings like an alarm clock: a looping tone on the ALARM volume, vibration, and a full-screen
+ * "New order" screen over the lock screen. Keeps ringing until the order is accepted (server sends
+ * "order-handled"), someone taps Stop, or 10 minutes pass.
+ *
+ * Follows the phone's sound setting (owner's request): on Silent or Do Not Disturb there is no
+ * tone and no vibration, on Vibrate only vibration. The alert still shows. If the setting changes
+ * while an order is ringing, the sound follows it straight away.
  */
 class AlarmService : Service() {
 
@@ -79,7 +86,16 @@ class AlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var savedVolume = -1
+    private var ringing = false
     private val timeout = Runnable { stopEverything() }
+
+    /** Phone switched to/from Silent, Vibrate or Do Not Disturb while ringing. */
+    private val ringerWatch = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            if (ringing) applyRinger()
+        }
+    }
+    private var watching = false
 
     override fun onCreate() {
         super.onCreate()
@@ -155,10 +171,51 @@ class AlarmService : Service() {
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kdstaff:alarm")
                 .apply { acquire(MAX_RING_MS + 5000) }
         }
-        if (player?.isPlaying == true) return
-        raiseAlarmVolume()
-        player = createPlayer()
-        startVibration()
+        ringing = true
+        watchRinger()
+        applyRinger()
+    }
+
+    /** Sound and vibration as the phone's Silent / Vibrate / Ring setting allows right now. */
+    private fun applyRinger() {
+        val mode = Ringer.now(this)
+        Log.i(TAG, "ringer mode ${Ringer.label(mode)}")
+        if (mode == Ringer.RING) {
+            if (player?.isPlaying != true) {
+                raiseAlarmVolume()
+                player = createPlayer()
+            }
+        } else {
+            stopTone()
+        }
+        if (mode == Ringer.SILENT) stopVibration()
+        else if (vibrator == null) startVibration()
+    }
+
+    private fun watchRinger() {
+        if (watching) return
+        val f = IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION)
+        f.addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+        ContextCompat.registerReceiver(this, ringerWatch, f, ContextCompat.RECEIVER_NOT_EXPORTED)
+        watching = true
+    }
+
+    private fun unwatchRinger() {
+        if (!watching) return
+        runCatching { unregisterReceiver(ringerWatch) }
+        watching = false
+    }
+
+    private fun stopTone() {
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
+        player = null
+        restoreAlarmVolume()
+    }
+
+    private fun stopVibration() {
+        runCatching { vibrator?.cancel() }
+        vibrator = null
     }
 
     private fun createPlayer(): MediaPlayer? {
@@ -225,12 +282,10 @@ class AlarmService : Service() {
     }
 
     private fun releaseSound() {
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
-        player = null
-        runCatching { vibrator?.cancel() }
-        vibrator = null
-        restoreAlarmVolume()
+        ringing = false
+        unwatchRinger()
+        stopTone()
+        stopVibration()
         if (wakeLock?.isHeld == true) runCatching { wakeLock?.release() }
         wakeLock = null
     }

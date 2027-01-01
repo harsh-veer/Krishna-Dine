@@ -19,13 +19,22 @@ import androidx.core.content.ContextCompat
 /** Notification channels, phone checks and the backup alarm notification. */
 object Alarms {
     const val CH_ALARM = "order_alarm_v1"
-    const val CH_FALLBACK = "order_alarm_backup_v1"
+    // v2: the backup tone now plays as a notification sound, so Silent / Vibrate / DND mute it.
+    // (Android never lets an app change a channel's sound once made, hence the new id.)
+    const val CH_FALLBACK = "order_alarm_backup_v2"
+    private const val OLD_FALLBACK = "order_alarm_backup_v1"
     const val FALLBACK_ID = 5151
     const val CH_INFO = "owner_info_v1"
     const val INFO_ID = 5252
 
     val alarmAudio: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+    /** Backup tone: a notification sound, which the phone mutes on Silent and Do Not Disturb. */
+    private val notificationAudio: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
 
@@ -42,20 +51,21 @@ object Alarms {
             setBypassDnd(true)
         }
         // Backup channel: used only if the phone refuses to start the alarm service. The tone
-        // repeats (FLAG_INSISTENT) until the notification is opened or dismissed.
+        // repeats (FLAG_INSISTENT) until the notification is opened or dismissed. It plays as a
+        // notification sound, so the phone keeps it quiet on Silent / Vibrate / Do Not Disturb.
         val backup = NotificationChannel(CH_FALLBACK, c.getString(R.string.channel_fallback), NotificationManager.IMPORTANCE_HIGH).apply {
             description = c.getString(R.string.channel_fallback_desc)
-            setSound(soundUri(c), alarmAudio)
+            setSound(soundUri(c), notificationAudio)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 800, 400, 800, 400, 800)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            setBypassDnd(true)
         }
         // Owner updates (WhatsApp bill / thank-you / sorry sent): normal sound, not an alarm.
         val info = NotificationChannel(CH_INFO, "Owner updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "WhatsApp messages sent to customers, and ones that failed"
         }
         nm.createNotificationChannels(listOf(main, backup, info))
+        runCatching { nm.deleteNotificationChannel(OLD_FALLBACK) }
     }
 
     // ---- Checks shown on the setup screen and to the web panels

@@ -26,6 +26,7 @@ class NativeBridge(private val activity: MainActivity) {
             .put("fullScreen", Alarms.fullScreenOk(c))
             .put("battery", Alarms.batteryOk(c))
             .put("alarmVolume", am.getStreamVolume(AudioManager.STREAM_ALARM) * 100 / max)
+            .put("ringer", Ringer.label(Ringer.now(c)))
             .put("firebase", FirebaseSetup.isReady(c))
             .put("token", token ?: "")
             .put("ready", FirebaseSetup.isReady(c) && !token.isNullOrEmpty())

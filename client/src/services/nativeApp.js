@@ -11,13 +11,23 @@ const bridge = () => (typeof window !== 'undefined' && window.KrishnaDineApp) ||
 
 export const inStaffApp = () => Boolean(bridge());
 
-/** { version, notifications, fullScreen, battery, alarmVolume, firebase, token, ready } */
+/** { version, notifications, fullScreen, battery, alarmVolume, ringer, firebase, token, ready } */
 export function nativeStatus() {
   try {
     return JSON.parse(bridge()?.status() || '{}');
   } catch {
     return {};
   }
+}
+
+/**
+ * The phone's sound setting as the staff app sees it: 'silent' (Silent or Do Not Disturb),
+ * 'vibrate' or 'ring'. Null in a normal browser, which cannot read it, and in app 1.1 or older.
+ */
+export function nativeRinger() {
+  if (!inStaffApp()) return null;
+  const r = nativeStatus().ringer;
+  return r === 'silent' || r === 'vibrate' || r === 'ring' ? r : null;
 }
 
 export const openNativeSetup = () => bridge()?.openSetup();
